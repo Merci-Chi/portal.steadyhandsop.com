@@ -1,4 +1,4 @@
-import {hostingCards} from './website-projects.js?v=20261208-status';
+import {hostingCards} from './website-projects.js?v=20261208-independent';
 import {supabase} from './supabase-client.js';
 import {createCustomerCheckout,getCustomerCheckoutStatus} from './square-checkout.js?v=20261016-payment-order';
 function createJourneyDialog(name){
@@ -124,8 +124,8 @@ function purchaseMarkup(){
  showingAgreementApproval=purchaseStep===0&&!!signedAgreement;
  let body='';
  const alreadyPaid=purchaseStep===1?designPaid:hostingPaid;
- if(purchaseStep>0&&!alreadyPaid&&(!signedAgreement||(purchaseStep===2&&!designPaid))){
-  body='<h3>'+(signedAgreement?'Development Payment Required':'Agreement Required')+'</h3><p>'+(signedAgreement?'Complete your development payment before paying for hosting.':'Sign the agreement for this website before making a payment.')+'</p><button type="button" class="secondary" id="journey-return-cards">Return to Website Cards</button>';
+ if(purchaseStep>0&&!alreadyPaid&&!signedAgreement){
+  body='<h3>Agreement Required</h3><p>Sign the agreement for this website before making a payment.</p><button type="button" class="secondary" id="journey-return-cards">Return to Website Cards</button>';
  }else if(signedAgreement&&showingAgreementApproval){
   body='<div class="journey-approval-screen"><span class="journey-approval-check" aria-hidden="true">✓</span><h3>Agreement Approved</h3><p>Your signed agreement for this website has been saved successfully.</p><p class="journey-approval-date">Signed: '+signedDateText()+'</p><button type="button" id="journey-download-signed" class="primary">↓ Download Signed PDF</button><button type="button" id="journey-signed-continue" class="secondary">Return to Website Cards</button></div>';
  }else if(purchaseStep===0){
@@ -137,9 +137,9 @@ function purchaseMarkup(){
  }else if(hostingPaid){
   body=invoiceMarkup('hosting');
  }else{
-  body='<h3>Hosting</h3><p>Select your monthly hosting plan to finish.</p>'+hostingCards(purchasePlan==='backend'?'business':purchasePlan,'journey-host','backend')+promoUI('local_hosting')+(checkoutSessions.hosting?'<button type="button" class="secondary" id="purchase-verify">I’ve Completed Payment — Check Status</button>':'')+'<button id="purchase-hosting-checkout" class="primary" type="button">Pay for Hosting</button>';
+  body='<h3>Hosting</h3><p>Select your monthly hosting plan. Development is billed separately.</p>'+hostingCards(purchasePlan==='backend'?'business':purchasePlan,'journey-host','backend')+promoUI('local_hosting')+(checkoutSessions.hosting?'<button type="button" class="secondary" id="purchase-verify">I’ve Completed Payment — Check Status</button>':'')+'<button id="purchase-hosting-checkout" class="primary" type="button">Pay for Hosting</button>';
  }
- const prerequisite=purchaseStep>0&&purchaseProject?.status==='draft'?'Complete your website brief or approve a preview from Make a Site before payment.':purchaseStep>0&&!signedAgreement?'Sign your website agreement from the separate Agreement card before payment.':purchaseStep===2&&!designPaid?'Complete Website Design payment before hosting checkout.':'';
+ const prerequisite=purchaseStep>0&&purchaseProject?.status==='draft'?'Complete your website brief or approve a preview from Make a Site before payment.':purchaseStep>0&&!signedAgreement?'Sign your website agreement from the separate Agreement card before payment.':'';
  return '<div class="journey-dialog-body">'+(prerequisite?'<p class="journey-info" role="status">'+prerequisite+'</p>':'')+'<div class="journey-info">Website: <strong>'+String(purchaseProject?.display_name||'').replace(/[&<>"]/g,'')+'</strong></div><div class="journey-purchase-stage-content">'+body+'</div><p id="purchase-notice" role="status" class="journey-muted" aria-live="polite"></p></div>';
 }
 async function refreshPaymentStatus(){
@@ -148,7 +148,7 @@ async function refreshPaymentStatus(){
  if(checkoutSessions.development&&!designPaid){
   try{const status=await getCustomerCheckoutStatus(checkoutSessions.development,{projectId:purchaseProject.id,purpose:'development'});designPaid=status.verified;paymentDocuments.development=status.documentUrl}catch(e){console.warn('Development payment verification unavailable',e)}
  }
- if(designPaid&&checkoutSessions.hosting&&!hostingPaid){
+ if(checkoutSessions.hosting&&!hostingPaid){
   try{const status=await getCustomerCheckoutStatus(checkoutSessions.hosting,{projectId:purchaseProject.id,purpose:'hosting'});hostingPaid=status.verified;paymentDocuments.hosting=status.documentUrl}catch(e){console.warn('Hosting verification unavailable',e)}
  }
  if(before!==String(designPaid)+':'+String(hostingPaid))window.dispatchEvent(new CustomEvent('steadyhands:project-status-changed'));
@@ -238,7 +238,6 @@ function renderPurchase(){
  async function checkout(kind,button){
   if(purchaseProject?.status!=='awaiting_payment'){noticeCheckout('Complete your website brief or approve a preview from the Make a Site card before payment.');return}
   if(!signedAgreement?.id){noticeCheckout('Please sign your website agreement from the Agreement card first.');return}
-  if(kind!=='development'&&!designPaid){noticeCheckout('Complete the Website Design payment before hosting checkout.');return}
   button.disabled=true;noticeCheckout('Preparing your personal Square checkout link…');
   // Open synchronously in response to click, so popup blockers do not interfere.
   const checkoutWindow=window.open('','_blank');

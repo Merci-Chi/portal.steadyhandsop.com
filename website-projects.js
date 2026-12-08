@@ -66,7 +66,7 @@ function projectSteps(p){
  if(!projectHasStarted(p))return '<section class="project-step-card project-start-card"><span class="home-kicker">MAKE A SITE</span><h4>How would you like to start?</h4><p>Create a site from questions, or approve a preview you already have.</p><div class="project-step-actions"><button type="button" class="secondary" data-project-edit="'+id+'">Create a Site from Questions</button><button type="button" class="secondary" data-project-approve="'+id+'">Ready to Approve a Preview</button></div></section>';
  const paid=purpose=>state[purpose]?.verified===true;
  const action=(stage,label)=>{
-  const locked=stage==='design'?!paid('development')&&!state.agreementSigned:stage==='hosting'?!paid('hosting')&&(!state.agreementSigned||!paid('development')):false;
+  const locked=stage==='design'?!paid('development')&&!state.agreementSigned:stage==='hosting'?!paid('hosting')&&!state.agreementSigned:false;
   const hint=stage==='design'||!state.agreementSigned?'Sign the agreement first.':'Complete development payment first.';
   return '<div class="project-step-actions">'+(locked?'<small id="step-lock-'+id+'-'+stage+'" class="project-step-lock-note">'+hint+'</small>':'')+'<button type="button" class="secondary project-step-action" data-project-purchase-step="'+stage+'" data-project-id="'+id+'" '+(locked?'disabled aria-describedby="step-lock-'+id+'-'+stage+'"':'')+'>'+label+'</button></div>';
  };

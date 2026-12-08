@@ -110,7 +110,7 @@ function closeModal(){ $('#modal').close(); }
 $('#modal-close').onclick=closeModal;
 $('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
 function showOverview(){
-  openModal(`<p class="tag">AGREEMENT SIGNED</p><h2 id="modal-title">Just two simple payments.</h2><p class="sub">Here’s what happens next. We’ll take it one step at a time.</p><div class="modal-step"><span>1</span><div><strong>Website development · ${money(CONFIG.development)} once</strong><p>A one-time fee to build your website. You’ll receive your own secure Square checkout link.</p></div></div><div class="modal-step"><span>2</span><div><strong>Choose your monthly hosting</strong><p>Standard at ${money(CONFIG.standard)}/month or Business at ${money(CONFIG.business)}/month. Hosting keeps your site running and your support ongoing.</p></div></div><p class="button-note">After payment, tell us your preferred domain and we’ll get started.</p><div class="modal-action">${primary('Let’s get started','overview-next')}</div>`);
+  openModal(`<p class="tag">AGREEMENT SIGNED</p><h2 id="modal-title">Just two simple payments.</h2><p class="sub">Choose either payment first. Each has its own secure checkout.</p><div class="modal-step"><span>1</span><div><strong>Website development · ${money(CONFIG.development)} once</strong><p>A one-time fee to build your website. You’ll receive your own secure Square checkout link.</p></div></div><div class="modal-step"><span>2</span><div><strong>Choose your monthly hosting</strong><p>Standard at ${money(CONFIG.standard)}/month or Business at ${money(CONFIG.business)}/month. Hosting keeps your site running and your support ongoing.</p></div></div><p class="button-note">After payment, tell us your preferred domain and we’ll get started.</p><div class="modal-action">${primary('Let’s get started','overview-next')}</div>`);
   $('#overview-next').onclick=()=>{closeModal();go(1);};
 }
 function showTerms(){
@@ -489,17 +489,20 @@ function paymentBlock(purpose){
     `<div class="payment-note">${icons.lock}<span>${demo?'Simulated payments are clearly marked throughout this preview.':'Square’s secure checkout opens in a new tab. Keep this portal open; we’ll verify your payment when you return.'}</span></div><p id="message" class="message" role="status"></p>`;
 }
 function renderDevelopment(){
-  $('#stage').innerHTML=`<div class="payment-heading"><div class="verified-badge">✓ Agreement accepted</div><p class="tag">PAYMENT 1 OF 2</p></div>`+title('','Let’s build your website.','A one-time development fee for a website built around your business.')+
+  $('#stage').innerHTML=`<div class="payment-heading"><div class="verified-badge">✓ Agreement accepted</div><p class="tag">WEBSITE DEVELOPMENT</p></div>`+title('','Let’s build your website.','A one-time development fee for a website built around your business.')+
     `<div class="price-line"><strong>${money(CONFIG.development)}</strong><span>one-time<small>Separate from monthly hosting</small></span></div><ul class="feature-list"><li>Website design &amp; development</li><li>A layout that works on mobile and desktop</li><li>Review your website before it goes live</li></ul><div class="notice"><strong>One build. Ongoing partnership.</strong><br>Your hosting plan includes continued maintenance and technical support after launch.</div>`+paymentBlock('development');
   bindPayment('development');
+  if(!state.paid.hosting)paymentSwitch('Choose hosting instead',2);
 }
 function renderHosting(){
   const locked=!!state.sessions.hosting;
-  $('#stage').innerHTML=`<div class="verified-badge">✓ ${state.developmentWaived?'Development fee waived by code':`Development payment ${demo?'previewed':'verified'}`}</div>`+title('PAYMENT 2 OF 2','Keep your website growing.','Choose the hosting and support that fit your business. Both plans include a team that stays with you.')+
+  $('#stage').innerHTML=`<div class="verified-badge">✓ ${developmentComplete()?(state.developmentWaived?'Development fee waived by code':'Development payment verified'):'Agreement accepted'}</div>`+title('MONTHLY HOSTING','Keep your website growing.','Choose the hosting and support that fit your business. Both plans include a team that stays with you.')+
     `<fieldset style="border:0;padding:0;margin:0"><legend class="hint">Choose one monthly hosting plan</legend><label class="plan"><div class="plan-head"><input type="radio" name="hosting" value="standard" ${state.plan==='standard'?'checked':''} ${locked?'disabled':''}><span class="plan-title">Standard</span><span class="plan-price">${money(CONFIG.standard)}<small>/month</small></span></div><p class="plan-kicker">The essentials, taken care of.</p><ul class="feature-list"><li>Keep your site running</li><li>Ongoing maintenance &amp; technical support</li><li>Help with website issues and updates</li><li>No surprising fees — extras need your approval</li></ul></label><label class="plan"><div class="plan-head"><input type="radio" name="hosting" value="business" ${state.plan==='business'?'checked':''} ${locked?'disabled':''}><span class="plan-title">Business <span class="recommended">Do more</span></span><span class="plan-price">${money(CONFIG.business)}<small>/month</small></span></div><p class="plan-kicker">Everything in Standard, plus tools to run your business.</p><ul class="feature-list"><li>Manage your website content</li><li>Send invoices &amp; estimates</li><li>Secure client logins</li><li>Approve reviews through your site</li><li>Online booking</li><li>Editable photo gallery</li></ul></label></fieldset><p class="billing-note">Monthly subscription, automatically renewed until canceled. Request cancellation through your portal or developer. Business tools are configured to your agreed website scope; third-party service charges, if any, are disclosed separately.</p>`+paymentBlock('hosting');
   root.querySelectorAll('[name="hosting"]').forEach(el=>el.onchange=()=>{state.plan=el.value;savePreview();$('#pay').innerHTML=(demo?'Preview payment':`Pay ${money(CONFIG[state.plan])}/month with Square`)+'<span class="arrow" aria-hidden="true">→</span>';});
   bindPayment('hosting');
+  if(!developmentComplete())paymentSwitch('Pay for development instead',1);
 }
+function paymentSwitch(label,stage){const b=document.createElement('button');b.type='button';b.className='secondary';b.style.marginTop='12px';b.textContent=label;b.onclick=()=>{if(!busy)go(stage)};$('#stage').append(b)}
 function bindPayment(purpose){
   $('#pay').onclick=()=>startPayment(purpose);
   if($('#verify-payment'))$('#verify-payment').onclick=()=>checkPayments(true);
@@ -583,7 +586,7 @@ async function startPayment(purpose){
   const promoCode=$('#payment-code-input')?.value.trim()||state.codes[purpose]||'';
   if(purpose==='development'&&promoCode&&!demo){$('#payment-code-fields').requestSubmit();return;}
   if(promoCode&&purpose==='hosting')state.codes[purpose]=promoCode;
-  if(!state.agreement || !state.previewApproved || (purpose==='hosting'&&!developmentComplete())){message('Approve your website preview and complete the agreement before payment. Development must be paid before hosting.');return;}
+  if(!state.agreement || !state.previewApproved){message('Approve your website preview and complete the agreement before payment.');return;}
   if(demo){
     openModal(`<p class="tag">PREVIEW PAYMENT</p><h2 id="modal-title">${purpose==='development'?'Website development':state.plan==='standard'?'Standard hosting':'Business hosting'}</h2><div class="price-line"><strong>${money(purpose==='development'?CONFIG.development:CONFIG[state.plan])}</strong><span>${purpose==='development'?'one-time':'per month'}</span></div><p class="sub">This simulates a successful Square payment so you can review the next step. No money will be charged.</p><div class="modal-action">${primary('Simulate successful payment','simulate-payment')}</div>`);
     $('#simulate-payment').onclick=()=>{state.paid[purpose]=true;state.sessions[purpose]='preview-'+purpose;closeModal();go(purpose==='development'?2:3);};return;
@@ -600,7 +603,6 @@ async function startPayment(purpose){
     const agreement=await loadAgreement();if(!agreement||agreement.id!==state.agreement.id)throw new Error('Your website agreement could not be verified. Please contact your developer.');
     // An unpaid checkout never blocks a fresh link. Keep every reference so
     // payment in an earlier tab can still be verified after a later link opens.
-    if(purpose==='hosting'&&!await verifyDevelopment())throw new Error('Your development payment or fee waiver could not be verified.');
     const kind=purpose==='development'?'development':state.plan;
     const returnTo=new URL(location.href);returnTo.searchParams.set('project',state.project.id);returnTo.searchParams.set('square_checkout','return');returnTo.hash='';
     const data=await invoke({action:'create-checkout',planKey:plans[kind],agreementId:agreement.id,projectId:state.project.id,returnUrl:returnTo.href,...(promoCode?{promoCode}:{})});
@@ -656,7 +658,7 @@ async function hydratePayments(){
   state.plan=['backend','standard'].includes(draft.plan)?(draft.plan==='backend'?'business':'standard'):(state.project.details?.hosting_plan==='business'?'business':'standard');
   state.paid={development:false,hosting:false};
   await verifyDevelopment();
-  if(developmentComplete()&&state.sessions.hosting)await verifyOne('hosting');
+  if(state.sessions.hosting)await verifyOne('hosting');
 }
 async function checkPayments(manual=false){
   if(verifying||busy||demo||!state.project)return;
@@ -665,8 +667,9 @@ async function checkPayments(manual=false){
   try{
     await verifiedUser();
     if(!state.paid.development)await verifyDevelopment();
-    if(developmentComplete()&&state.sessions.hosting&&!state.paid.hosting)await verifyOne('hosting');
-    chooseStage();
+    if(state.sessions.hosting&&!state.paid.hosting)await verifyOne('hosting');
+    const currentPaid=oldStage===1?developmentComplete():state.paid.hosting;
+    if(currentPaid)chooseStage();
     if(state.stage!==oldStage)render(true);
     else if(manual)message('We could not confirm this Square payment yet. If Square already charged you, do not pay again. We will keep checking; contact support with your Square receipt if this continues.');
   }catch(e){if(manual)message('Payment verification is temporarily unavailable: '+(e.message||'Please try again.')+' If Square charged you, do not pay again.');}
@@ -1000,7 +1003,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-status');
+  await import('./portal.js?v=20261208-independent');
   attachPortalSummary();attachResumeDashboard();
 }
 
