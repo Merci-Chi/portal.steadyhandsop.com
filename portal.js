@@ -1,6 +1,6 @@
 import {supabase} from './supabase-client.js';
 import {verifyCustomerCheckout} from './square-checkout.js?v=20261016-payment-order';
-import {initWebsiteProjects,websiteProjectsMarkup} from './website-projects.js?v=20261208-square-connect';
+import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup} from './website-projects.js?v=20261208-resume-dashboard';
 const $=s=>document.querySelector(s),safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user=null,profile=null,companies=[],current=null,requests=[],previews=[];
 let invitationError='',invitationPreviews=[];
@@ -71,7 +71,7 @@ function homeDashboard(){
  const activity=requests.slice(0,3).map(r=>'<div class="home-activity-row"><span class="home-activity-icon">'+icon('clipboard-list')+'</span><div><strong>'+safe(r.title)+'</strong><p>'+safe(String(r.status||'submitted').replaceAll('_',' '))+'</p></div><time>'+safe(new Date(r.created_at).toLocaleDateString())+'</time></div>').join('');
  return '<div class="home-dashboard">'+
  '<section class="home-hero load-seq-item"><span class="eyebrow">WELCOME TO YOUR PORTAL</span><h1>Welcome, '+name+'!</h1><p>Everything for your website, in one place.</p></section>'+
- '<section class="home-section load-seq-item"><div class="home-section-title"><div><span class="home-kicker">GET STARTED</span><h2>What would you like to do?</h2><p>Choose the option that works best for you. You can always do more later.</p></div></div><div class="home-start-grid">'+
+ unfinishedProjectsMarkup()+'<section class="home-section load-seq-item"><div class="home-section-title"><div><span class="home-kicker">GET STARTED</span><h2>What would you like to do?</h2><p>Choose the option that works best for you. You can always do more later.</p></div></div><div class="home-start-grid">'+
  '<article class="home-start-card"><span class="home-round-icon">'+icon('shopping-cart')+'</span><h3>Start a Website</h3><span class="home-pill">Get started today</span><p>Create a website project and tell us what you need. No payment to get started.</p><button class="primary" data-project-add>Start a Website</button></article>'+
  '<article class="home-start-card"><span class="home-round-icon">'+icon('eye')+'</span><h3>Request a Free Preview</h3><p>See an example of your website before you purchase. We’ll create a preview based on your business information.</p><button class="secondary" data-open-preview>Request Preview</button></article>'+
  '<article class="home-start-card"><span class="home-round-icon">'+icon('link-2')+'</span><h3>I Already Have a Preview</h3><p>Approve your existing preview without completing a questionnaire.</p><button class="secondary" data-project-add data-start-preview>Ready to Approve Preview</button></article></div></section>'+
@@ -217,10 +217,11 @@ async function redeemPreview(value){
 async function checkPurchaseCompleted(){purchaseComplete=false}
 async function boot(){const {data:{session},error}=await supabase.auth.getSession();if(error||!session){location.replace('login.html'+location.search+location.hash);return}user=session.user;const invite=new URLSearchParams(location.search).get('invite');if(invite&&/^[a-f0-9]{64}$/i.test(invite))sessionStorage.setItem('steadyhands.portal.invite',invite);
  const p=await supabase.from('portal_profiles').select('full_name,phone').eq('user_id',user.id).maybeSingle();
- if(p.error){$('#main').innerHTML=empty('Unable to load profile',p.error.message);return}profile=p.data||{full_name:'',phone:''}; if(!profile.full_name?.trim()||!String(user.user_metadata?.portal_company_name||'').trim()){location.replace('onboarding.html');return;}
+ if(p.error){$('#main').innerHTML=empty('Unable to load profile',p.error.message);return}profile=p.data||{full_name:'',phone:''}; 
  const m=await supabase.from('portal_memberships').select('company_id,role').eq('user_id',user.id);
  if(m.error){$('#main').innerHTML=empty('Unable to load memberships',m.error.message);return}
  if(m.data?.length){const ids=m.data.map(x=>x.company_id);const c=await supabase.from('portal_companies').select('id,company_name,status').in('id',ids);if(c.error){$('#main').innerHTML=empty('Unable to load companies',c.error.message);return}companies=c.data||[];current=companies[0]||null}
  await redeemSalespersonInvitation();await loadRecords();projectManager=await initWebsiteProjects({supabase,user,refresh:render,getPreviews:()=>[...previews,...Object.entries(publicPreviewCodes).filter(([key])=>!previews.some(p=>p.site_key===key)).map(([site_key,p])=>({...p,site_key}))]});await loadCustomerFulfillment();await checkPurchaseCompleted();$('#company-label').textContent=current?.company_name||user.user_metadata?.portal_company_name||'My Workspace';$('#company-letter').textContent=(current?.company_name||user.user_metadata?.portal_company_name||'S').charAt(0).toUpperCase();render();
 }
+window.addEventListener('steadyhands:setup-closed',()=>{projectManager?.reload?.().catch(()=>{})});
 supabase.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')location.replace('login.html')});showInitialOverviewSkeleton();boot();

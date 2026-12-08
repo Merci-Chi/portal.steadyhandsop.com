@@ -726,15 +726,17 @@ function tick(){
 }
 let portalResolve=null,portalReleased=false,summaryObserver=null,summaryClock=null;
 function completedProject(p){const s=p?.details?.__checkout_submission;return !!s?.preferred_domain&&Number.isFinite(Date.parse(s.deadline_at));}
-let onboardingDismissed=false;
+let onboardingDismissed=false,initialSetupCheck=true,setupReady=false,setupError='',resumeLoading=false;
+function presentSetup(){setupReady=true;if(initialSetupCheck)return;showOnboarding(true);render(true);}
 function showOnboarding(force=false){
   if(force)onboardingDismissed=false;
   if(!onboardingDismissed&&!$('#onboarding-dialog').open)$('#onboarding-dialog').showModal();
 }
-function resumeOnboarding(){showOnboarding(true);$('#popup-close').focus();}
+function resumeOnboarding(){showOnboarding(true);render(true);$('#popup-close').focus();}
 function dismissOnboarding(){
   onboardingDismissed=true;
-  $('#onboarding-dialog').close();
+  $('#onboarding-dialog').close();clearInterval(poll);clearInterval(clock);
+  if(portalReleased&&!demo){window.dispatchEvent(new CustomEvent('steadyhands:setup-closed'));return;}
   // Closing the UI never completes setup or releases the authenticated portal.
   if(!portalReleased){
     const main=document.querySelector('#main');
@@ -760,7 +762,7 @@ async function continueProfileOrCheckout(){
   state.profile=await checked(api.from('portal_profiles').select('full_name,phone').eq('user_id',state.user.id).maybeSingle())||{};
   const name=state.profile.full_name||state.user.user_metadata?.full_name;
   const business=state.user.user_metadata?.portal_company_name||state.salesPreview?.site_title;
-  if(!name?.trim()||!business?.trim()){state.stage=0.1;showOnboarding();render(true);return;}
+  if(!name?.trim()||!business?.trim()){state.stage=0.1;presentSetup();return;}
   if(!state.profile.full_name?.trim()||!state.user.user_metadata?.portal_company_name?.trim())await saveProfileFields(name.trim(),business.trim());
   await continueAfterProfile();
 }
@@ -792,7 +794,7 @@ async function prepareEntry(){
   }
   if(entryContext.project){
     state.project=ownedProjects.find(p=>p.id===entryContext.project)||await checked(api.from('portal_website_projects').select('*').eq('id',entryContext.project).eq('user_id',state.user.id).maybeSingle());
-    if(!state.project)throw new Error('This website is not available to your account. Please contact Kiara.');
+    if(!state.project||state.project.details?.__archived)throw new Error('This website is not available to your account. Please contact Kiara.');
     if(entryContext.sitekey&&existingSiteKey(state.project)&&entryContext.sitekey!==existingSiteKey(state.project))throw new Error('This project and site key do not match. Please ask Kiara to check the link.');
     if(completedProject(state.project))return true;
     state.salesSaleId=state.project.details?.__sales_sale_id||null;
@@ -816,10 +818,10 @@ async function prepareEntry(){
   }
   const pending=choices.filter(s=>!ownedProjects.some(p=>String(p.details?.__sales_sale_id)===s.sale_id&&completedProject(p)));
   if(pending.length===1){state.salesPreview=pending[0];await selectSalesProject();return true;}
-  if(pending.length>1){state.salesChoices=pending;state.stage=0.25;showOnboarding();render(true);return 'choose';}
+  if(pending.length>1){state.salesChoices=pending;state.stage=0.25;presentSetup();return 'choose';}
   // A previously submitted project is a UI completion marker, not proof of an active subscription.
   // Returning clients must retain portal access if hosting is later canceled or payment services are unavailable.
-  state.project=ownedProjects.find(p=>['portal-popup','guided-checkout'].includes(p.details?.__checkout_source)&&!completedProject(p))||null;
+  state.project=ownedProjects.find(p=>['portal-popup','guided-checkout'].includes(p.details?.__checkout_source)&&!p.details?.__archived&&!completedProject(p)&&['draft','awaiting_payment'].includes(p.status))||null;
   if(state.project)return true;
   state.project=ownedProjects.find(completedProject)||null;
   return false;
@@ -833,6 +835,7 @@ async function routeAfterAuthentication(){
 }
 async function continueAfterProfile(){
   if(!state.hasCheckout||completedProject(state.project)){
+    setupReady=false;
     if(completedProject(state.project))state.submitted=state.project.details.__checkout_submission;
     releasePortal();return;
   }
@@ -841,7 +844,7 @@ async function continueAfterProfile(){
   if(state.salesPreview)state.preview={site_key:state.salesPreview.site_key,site_title:state.salesPreview.site_title,preview_url:state.salesPreview.preview_url};
   await loadPreview();state.agreement=await loadAgreement();
   if(state.agreement)await hydratePayments();
-  chooseStage();showOnboarding();render(true);
+  chooseStage();presentSetup();
 }
 async function ensureProject(name){
   if(state.project){rememberProject();return;}
@@ -885,12 +888,12 @@ async function ensurePortalAccess(client){
   });
   const promise=new Promise(resolve=>{portalResolve=resolve;});
   // The popup is a client workflow gate. All actual records and account rights remain protected by backend RLS.
-  if(demo){state=blank();showOnboarding();render();return promise;}
+  if(demo){initialSetupCheck=false;state=blank();showOnboarding();render();return promise;}
   try{
     const {data,error}=await api.auth.getSession();if(error)throw error;
     if(!data?.session){location.replace('login.html'+location.search+location.hash);return promise;}
-    else{await verifiedUser();await routeAfterAuthentication();}
-  }catch(e){renderFatal(e);}
+    else{await verifiedUser();try{await routeAfterAuthentication();}catch(e){setupError=e.message||'Setup could not be loaded.';setupReady=true;}finally{initialSetupCheck=false;releasePortal();}}
+  }catch(e){initialSetupCheck=false;renderFatal(e);}
   return promise;
 }
 function attachPortalSummary(){
@@ -901,7 +904,7 @@ function attachPortalSummary(){
     const section=document.createElement('section');section.id='steady-project-status';section.className='panel';
     const submitted=state.project.details.__checkout_submission;
     section.innerHTML=`<div class="sh-status-head"><div><span class="sh-status-tag">YOUR WEBSITE</span><h2>${esc(state.project.display_name)}</h2><p>Your website request is submitted. Kiara is your developer.</p></div><span class="sh-status-badge">Request submitted</span></div><p class="sh-status-domain">Preferred domain: <strong>${esc(submitted.preferred_domain)}</strong></p><div class="sh-status-timer" aria-label="Estimated development time remaining"></div><p class="sh-status-fine">Estimated maximum 5 days from submission, subject to materials and approvals. The timer does not mark your site complete.</p><div class="sh-status-actions"><button class="primary" type="button" data-contact-developer>Contact Developer</button><button class="secondary" type="button" data-open-checkout-summary>View setup summary</button><a class="secondary" href="#billing">Billing &amp; cancellations</a></div>`;
-    main.prepend(section);section.querySelector('[data-open-checkout-summary]').onclick=()=>{state.submitted=submitted;go(5);showOnboarding();};
+    main.prepend(section);section.querySelector('[data-open-checkout-summary]').onclick=()=>{state.submitted=submitted;go(5);showOnboarding(true);};
     const tickStatus=()=>{const el=main.querySelector('.sh-status-timer');if(!el)return;const p=countdownParts(submitted.deadline_at);el.textContent=p.expired?'Estimated window ended — contact Kiara for an update.':`${p.days}d ${String(p.hours).padStart(2,'0')}h ${String(p.minutes).padStart(2,'0')}m ${String(p.seconds).padStart(2,'0')}s remaining`;};
     clearInterval(summaryClock);tickStatus();summaryClock=setInterval(tickStatus,1000);
     if(location.hash==='#billing'){
@@ -929,15 +932,76 @@ $('#leave-demo').onclick=()=>{if(busy)return;demo=false;state=blank();authMode='
 // Recheck when returning from Square, including mobile browsers that restore a tab
 // with pageshow/visibilitychange instead of firing a window focus event.
 function recheckReturnedSquarePayment(){
-  if(!demo&&(state.stage===1||state.stage===2))checkPayments(false);
+  if(!demo&&$('#onboarding-dialog').open&&(state.stage===1||state.stage===2))checkPayments(false);
 }
 window.addEventListener('focus',recheckReturnedSquarePayment);
 window.addEventListener('pageshow',recheckReturnedSquarePayment);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')recheckReturnedSquarePayment();});
+
+// Resume is an explicit user action. Re-fetch and verify the selected project
+// before displaying payment steps; never carry payment flags between projects.
+async function resumeGuidedProject(projectId){
+  if(resumeLoading||busy||verifying||demo)return;
+  resumeLoading=true;
+  try{
+    await verifiedUser();
+    const user=state.user;
+    if(projectId){
+      const selected=await checked(api.from('portal_website_projects').select('*').eq('id',projectId).eq('user_id',user.id).single());
+      if(!selected||selected.details?.__archived||completedProject(selected)||!['draft','awaiting_payment'].includes(selected.status))throw Error('This website setup is no longer pending.');
+      state=blank();state.user=user;
+      for(const key of Object.keys(entryContext))delete entryContext[key];
+      entryContext.project=selected.id;
+      const url=new URL(location.href);
+      for(const key of ['invite','preview','preview_code','sitekey','sale','project','square_checkout'])url.searchParams.delete(key);
+      url.searchParams.set('project',selected.id);history.replaceState(history.state,'',url);
+      storage.set('steadyhands.checkout.entry',JSON.stringify(entryContext),true);
+    }
+    setupError='';setupReady=false;
+    await routeAfterAuthentication();
+    if(setupReady&&!$('#onboarding-dialog').open)resumeOnboarding();
+    if(!setupReady)window.dispatchEvent(new CustomEvent('steadyhands:setup-closed'));
+  }catch(e){setupError=e.message||'Could not resume setup.';setupReady=true;showOnboarding(true);renderFatal(e);}
+  finally{resumeLoading=false;}
+}
+let specialResumeDismissed=false;
+function attachResumeDashboard(){
+  const main=document.querySelector('#main');if(!main)return;
+  const next={0.1:'Complete your profile',0.25:'Choose your website preview',0.5:'Review and approve your website design',0.75:'Review and sign your agreement',1:'Complete development payment or apply a code',2:'Choose your hosting plan',3:'Confirm your website details',4:'Choose your preferred domain'};
+  const mount=()=>{
+    if(!['','overview','website'].includes(location.hash.slice(1)))return;
+    if(state.project&&setupReady&&!setupError&&!completedProject(state.project)&&next[state.stage]){
+      const row=Array.from(main.querySelectorAll('[data-resume-next]')).find(el=>el.dataset.resumeNext===String(state.project.id));
+      if(row&&row.textContent!==next[state.stage])row.textContent=next[state.stage];
+      const progress=Array.from(main.querySelectorAll('[data-resume-progress]')).find(el=>el.dataset.resumeProgress===String(state.project.id));
+      const index=[0,0.5,0.75,1,2,3,4].indexOf(state.stage);
+      if(progress&&index>=0){const pct=Math.round(index*100/7),label='Step '+(index+1)+' of 7 · '+pct+'% complete';if(progress.textContent!==label)progress.textContent=label;progress.hidden=false;}
+    }
+    const special=setupReady&&!completedProject(state.project)&&(!state.project||state.stage===0.1||state.stage===0.25||setupError);
+    const existing=main.querySelector('#special-resume-card');
+    if(!special||specialResumeDismissed){existing?.remove();return}
+    if(existing)return;
+    const anchor=main.querySelector('.home-hero')||main.querySelector('.pagehead');
+    if(!anchor)return;
+    const section=document.createElement('section');section.id='special-resume-card';section.className='panel resume-special-card';
+    section.innerHTML='<div class="resume-card-copy"><span class="home-kicker">CONTINUE WHERE YOU LEFT OFF</span><h3>'+esc(setupError?'Resume your setup':next[state.stage]||'Continue your website setup')+'</h3><p>'+esc(setupError?'We could not check your setup status. You can retry whenever you are ready.':'Your progress is saved. Continue whenever you are ready.')+'</p></div><div class="resume-card-actions"><button class="primary" type="button" data-guided-resume="">Continue setup →</button><button class="secondary" type="button" data-dismiss-special-resume>Maybe later</button></div>';
+    anchor.after(section);
+  };
+  new MutationObserver(mount).observe(main,{childList:true,subtree:true});
+  window.addEventListener('hashchange',()=>setTimeout(mount,0));
+  window.addEventListener('steadyhands:setup-closed',()=>{if(completedProject(state.project))setupReady=false;mount()});
+  document.addEventListener('click',e=>{
+    const resume=e.target.closest('[data-guided-resume]');
+    if(resume){e.preventDefault();resumeGuidedProject(resume.dataset.guidedResume||null);return}
+    if(e.target.closest('[data-dismiss-special-resume]')){specialResumeDismissed=true;mount();}
+  });
+  mount();
+}
+
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-login-page');
-  attachPortalSummary();
+  await import('./portal.js?v=20261208-resume-dashboard');
+  attachPortalSummary();attachResumeDashboard();
 }
 
 // Embedded agreement and logo follow; no extra local files are required.
