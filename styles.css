@@ -592,3 +592,26 @@ body .layout{height:calc(100dvh - var(--app-header-height) - var(--translate-ban
 
 /* Website header and option menu */
 .project-name-line{margin:0;gap:10px;align-items:center;flex-wrap:wrap}.project-name-line h3{overflow-wrap:anywhere}.project-design-status{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;padding:7px 10px}.project-design-status svg{width:15px;height:15px;flex:none}.project-design-status.design-approved{color:#226746;background:#e5f4eb}.project-design-status.design-unapproved{color:#885c18;background:#fff2d9}.project-specialist-button{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;white-space:nowrap;width:auto}.project-specialist-button svg{width:15px;height:15px;flex:none}.project-developer-role{font-weight:500}.project-more-menu{min-width:190px;width:max-content}.project-more-menu button{display:flex;align-items:center;gap:10px;white-space:nowrap;font-size:14px}.project-more-menu button svg{width:17px;height:17px;flex:none}@media(max-width:650px){.project-top{align-items:flex-start}.project-name-line{gap:7px}.project-name-line h3{width:100%}.project-specialist-button{white-space:normal;text-align:left}.project-more-menu{min-width:175px}}
+
+/* Explicit icon alignment: override generic portal button and icon styles. */
+#main .project-card .project-name-line .project-design-status,
+#main .project-card .project-name-line .project-specialist-button {
+ display:inline-flex!important; align-items:center!important; justify-content:center!important;
+ gap:7px!important; line-height:1.25!important; vertical-align:middle!important;
+}
+#main .project-card .project-design-status.design-approved{background:#e5f4eb!important;color:#226746!important}
+#main .project-card .project-design-status.design-unapproved{background:#fff2d9!important;color:#885c18!important}
+#main .project-card .project-more-menu{width:200px!important;min-width:200px!important;max-width:none!important;box-sizing:border-box}
+#main .project-card .project-more-menu button{
+ display:flex!important; flex-direction:row!important; align-items:center!important; justify-content:flex-start!important;
+ gap:10px!important; white-space:nowrap!important; text-align:left!important; line-height:1.25!important;
+ font-size:14px!important; padding:10px 12px!important; min-height:38px!important;
+}
+#main .project-card .project-more-menu button span{display:block!important;white-space:nowrap!important;line-height:1.25!important}
+#main .project-card .project-more-menu button svg,
+#main .project-card .project-name-line .project-design-status svg,
+#main .project-card .project-name-line .project-specialist-button svg{
+ display:block!important;width:15px!important;height:15px!important;min-width:15px!important;min-height:15px!important;
+ max-width:15px!important;max-height:15px!important;flex:0 0 15px!important;
+ margin:0!important;padding:0!important;align-self:center!important;vertical-align:middle!important;position:static!important;
+}
