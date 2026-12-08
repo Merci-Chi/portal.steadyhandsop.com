@@ -1012,7 +1012,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-dev-code');
+  await import('./portal.js?v=20261208-design-header');
   attachPortalSummary();attachResumeDashboard();if(directApproval&&setupReady&&!setupError){location.hash='website';resumeOnboarding();}
 }
 
