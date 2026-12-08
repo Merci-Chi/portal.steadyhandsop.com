@@ -90,3 +90,28 @@ body{background:#edf4fd}
 #resend{display:block;margin:8px auto}
 .auth-card{max-height:calc(100dvh - 24px);overflow:auto}
 @media(max-width:850px){.auth-card{max-height:none}}
+
+/* Compact standalone login: no nested scroll area or secondary sign-in menu. */
+.auth-card{width:min(100%,440px);padding:clamp(22px,2.5vw,32px);max-height:none;overflow:visible}
+.auth-side{padding:24px 18px;min-height:0}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#edf3fa;border-radius:11px;margin-bottom:17px}
+.auth-tabs button{border:0;border-radius:8px;padding:9px 12px;font-weight:800;font-size:14px;color:#64768e;background:transparent}
+.auth-tabs button.selected{background:white;color:#17498f;box-shadow:0 2px 7px #173d731c}
+.auth-card h2{font-size:27px;line-height:1.2;margin:0 0 16px}
+.portal-google{display:flex;align-items:center;justify-content:center;gap:11px;margin:0;min-height:44px;font-size:14px;color:#173459}
+.portal-google svg{flex:none}
+.auth-divider{display:flex;align-items:center;gap:12px;color:#8192a7;font-size:12px;margin:13px 0 8px}
+.auth-divider::before,.auth-divider::after{content:'';height:1px;background:#dbe3eb;flex:1}
+.auth-card form>label,#signup-fields label{margin:10px 0 5px}
+.auth-card form input:not([type=checkbox]){height:44px}
+.password-wrap button{top:7px}
+.outreach-login-options{gap:9px;margin:12px 0 15px}
+.outreach-check-label{font-size:12px;gap:9px}
+.outreach-check-box,.outreach-check-label>input{width:20px;height:20px;flex-basis:20px;border-radius:6px}
+.outreach-login-submit{min-height:46px;border-radius:11px}
+.outreach-login-submit #submit-label{font-size:15px}
+.outreach-login-submit span:last-child{font-size:19px}
+.outreach-forgot{font-size:12px;margin:9px auto 0}
+@media(min-width:851px){.auth-layout{align-items:stretch}.auth-side{align-content:safe center}}
+@media(max-height:750px) and (min-width:851px){.auth-card{padding:20px 26px}.auth-side{padding:14px}.auth-tabs{margin-bottom:12px}.auth-card h2{margin-bottom:12px}.auth-divider{margin:10px 0 5px}}
+@media(max-width:850px){.auth-card{max-height:none}.auth-side{padding:18px 14px}.brand-side{min-height:190px}}
