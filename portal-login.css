@@ -127,3 +127,6 @@ body{background:#edf4fd}
 /* Anchor the card to the same top edge in both authentication modes. */
 @media(min-width:851px){.auth-side{padding-top:20px;padding-bottom:24px;justify-content:flex-start}.auth-card{margin-block:0;flex:0 0 auto}}
 @media(max-width:850px){.auth-side{align-content:start}.auth-card{margin-block:0}}
+
+/* Required field indicators are inline with their labels. */
+.required-star{color:#c33b42;font-weight:800;margin-left:2px;display:inline}
