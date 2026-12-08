@@ -1,6 +1,6 @@
 import {supabase} from './supabase-client.js';
 import {verifyCustomerCheckout} from './square-checkout.js?v=20261016-payment-order';
-import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261208-design-header';
+import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261208-wrapper';
 const $=s=>document.querySelector(s),safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user=null,profile=null,companies=[],current=null,requests=[],previews=[];
 let invitationError='',invitationPreviews=[];
@@ -8,7 +8,7 @@ let privateFulfillmentProgress=[];
 let purchaseComplete=false;
 let projectManager=null,pendingApprovedProject=null;
 let approvedPreviewKeys=new Set();
-const publicPreviewCodes={'SHS-GHWH26M9R7Q2':{site_title:'Greenhouse Water Heaters',preview_url:'https://steadyhandsop.com/sites/greenhousewaterheaters/'}};
+const publicPreviewCodes={'SHS-GHWH26M9R7Q2':{site_title:'Greenhouse Water Heaters',preview_url:'https://steadyhandsop.com/sites/preview.html?site=greenhousewaterheaters'}};
 const normalizePreviewCode=v=>String(v||'').trim().toUpperCase();
 const sections={overview:['Home','Your Steady Hands workspace'],website:['My Website','Website and domain details'],emails:['Business Emails','Email accounts and setup'],admin:['Admin Dashboard','Your private management dashboard'],requests:['Requests','Website changes and support'],billing:['Billing & Plans','Subscriptions and payments'],integrations:['Integrations','Connect services to your websites'],referrals:['Referrals & Rewards','Referral information'],support:['Help & Support','Contact Steady Hands'],settings:['Settings','Manage your profile']};
 function currentPage(){return sections[location.hash.slice(1)]?location.hash.slice(1):'overview'}

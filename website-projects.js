@@ -1,6 +1,6 @@
 import {squareIntegrationMarkup} from './square-connect.js?v=20261208-profile';
 import {getCustomerCheckoutStatus} from './square-checkout.js?v=20261016-card-status-contact';
-import {getSitePreviews} from './site-preview-catalog.js?v=20261016-sites-catalog';
+import {getSitePreviews} from './site-preview-catalog.js?v=20261208-wrapper';
 // Client-owned website projects. Requires sql/website-projects.sql to be applied first.
 let api=null, viewer=null, refreshView=()=>{}, projects=[], selected=null, step=0, errorText='', beforeProjectClose=null, availablePreviews=()=>[];
 const projectCompletion=new Map();

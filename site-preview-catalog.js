@@ -11,7 +11,7 @@ const known={
  greenhousewaterheaters:{site_key:'SHS-GHWH26M9R7Q2',site_title:'Greenhouse Water Heaters'}
 };
 let pending=null;
-function record(folder,title){return {site_key:known[folder]?.site_key||folder.toUpperCase(),site_title:title||known[folder]?.site_title||folder.replace(/[-_]+/g,' '),preview_url:SITE_ROOT+encodeURIComponent(folder)+'/'}}
+function record(folder,title){return {site_key:known[folder]?.site_key||folder.toUpperCase(),site_title:title||known[folder]?.site_title||folder.replace(/[-_]+/g,' '),preview_url:SITE_ROOT+'preview.html?site='+encodeURIComponent(folder)}}
 async function fetchWithTimeout(url,ms){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
  try{const response=await fetch(url,{signal:controller.signal,credentials:'omit'});if(!response.ok)throw new Error('Preview catalog is temporarily unavailable.');return response}finally{clearTimeout(timer)}

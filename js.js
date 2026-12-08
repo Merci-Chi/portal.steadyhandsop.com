@@ -333,7 +333,7 @@ async function publicPreviewByCode(key){
   }catch{}finally{clearTimeout(timeout);}
   const folder=known[key]?.folder||folders?.find(f=>f.toUpperCase()===key);
   if(!folder||(folders&&!folders.includes(folder)))return null;
-  return {site_key:key,site_title:known[key]?.title||folder.replace(/[-_]+/g,' '),preview_url:'https://steadyhandsop.com/sites/'+encodeURIComponent(folder)+'/'};
+  return {site_key:key,site_title:known[key]?.title||folder.replace(/[-_]+/g,' '),preview_url:'https://steadyhandsop.com/sites/preview.html?site='+encodeURIComponent(folder)};
 }
 function existingSiteKey(project){return project?.details?.__checkout_sitekey||(project?.details?.__approved_preview?.kind==='sitekey'?project.details.__approved_preview.site_key:null);}
 function samePreviewIdentity(saved,preview){
@@ -355,7 +355,7 @@ async function resolveSiteKeyPreview(value){
 function keyFromPreviewUrl(value){try{const u=new URL(value);return u.origin==='https://steadyhandsop.com'&&u.pathname==='/Previews/generic.html'?u.searchParams.get('sitekey'):null;}catch{return null;}}
 function framePreviewUrl(preview){
   const u=new URL(preview.preview_url);
-  if(preview.kind==='sitekey'||keyFromPreviewUrl(preview.preview_url))u.searchParams.set('portal_embed','1');
+  if(preview.kind==='sitekey'||keyFromPreviewUrl(preview.preview_url)||u.pathname==='/sites/preview.html')u.searchParams.set('portal_embed','1');
   return u.href;
 }
 
@@ -1012,7 +1012,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-design-header');
+  await import('./portal.js?v=20261208-wrapper');
   attachPortalSummary();attachResumeDashboard();if(directApproval&&setupReady&&!setupError){location.hash='website';resumeOnboarding();}
 }
 
