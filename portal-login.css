@@ -115,3 +115,11 @@ body{background:#edf4fd}
 @media(min-width:851px){.auth-layout{align-items:stretch}.auth-side{align-content:safe center}}
 @media(max-height:750px) and (min-width:851px){.auth-card{padding:20px 26px}.auth-side{padding:14px}.auth-tabs{margin-bottom:12px}.auth-card h2{margin-bottom:12px}.auth-divider{margin:10px 0 5px}}
 @media(max-width:850px){.auth-card{max-height:none}.auth-side{padding:18px 14px}.brand-side{min-height:190px}}
+
+/* Keep branding independent of the form's height on desktop. */
+@media(min-width:851px){
+ .auth-layout{height:100vh;height:100dvh;min-height:0;grid-template-rows:minmax(0,1fr);overflow:hidden}
+ .brand-side{height:100%;min-height:0}
+ .auth-side{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;height:100%;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable}
+ .auth-card{flex:0 0 auto;margin-block:auto;max-height:none;overflow:visible}
+}
