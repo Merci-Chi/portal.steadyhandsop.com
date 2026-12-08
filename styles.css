@@ -581,3 +581,6 @@ body .layout{height:calc(100dvh - var(--app-header-height) - var(--translate-ban
 
 .project-step-action:disabled{opacity:.45;cursor:not-allowed}
 .project-step-lock-note{width:100%;font-size:12px;color:#60758e;line-height:1.5}
+
+/* Match Language and Log Out controls; hidden until authentication succeeds. */
+#logout[hidden]{display:none!important}.top-right .header-logout{flex:none;white-space:nowrap}.top-right .header-logout:disabled{opacity:.6;cursor:wait}

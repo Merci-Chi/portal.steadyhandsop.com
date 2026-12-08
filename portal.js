@@ -166,7 +166,7 @@ window.addEventListener('hashchange',render);window.addEventListener('resize',()
 let gesture;
 document.addEventListener('touchstart',e=>{if(innerWidth>760||e.touches.length!==1||e.target.closest('input,textarea,select,[contenteditable]')){gesture=null;return}gesture={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
 document.addEventListener('touchend',e=>{if(!gesture||innerWidth>760)return;const dx=e.changedTouches[0].clientX-gesture.x,dy=e.changedTouches[0].clientY-gesture.y;if(Math.abs(dx)>75&&Math.abs(dx)>Math.abs(dy)*1.6)setSidebar(dx>0);gesture=null},{passive:true});
-$('#logout').onclick=async()=>{await supabase.auth.signOut();location.replace('login.html')};
+$('#logout').onclick=async()=>{const button=$('#logout');button.disabled=true;try{const {error}=await supabase.auth.signOut();if(error)throw error;location.replace('login.html')}catch(e){alert(e.message||'Unable to log out. Please try again.');button.disabled=false}};
 let previewCodeModal;
 function closePreviewCodeModal(){if(previewCodeModal)previewCodeModal.hidden=true}
 function openPreviewCodeModal(){
@@ -216,7 +216,7 @@ async function redeemPreview(value){
 // Project purchase completion is tracked by each website's verified checkout records;
 // never reuse the former account-wide signature/payment state.
 async function checkPurchaseCompleted(){purchaseComplete=false}
-async function boot(){const {data:{session},error}=await supabase.auth.getSession();if(error||!session){location.replace('login.html'+location.search+location.hash);return}user=session.user;const invite=new URLSearchParams(location.search).get('invite');if(invite&&/^[a-f0-9]{64}$/i.test(invite))sessionStorage.setItem('steadyhands.portal.invite',invite);
+async function boot(){const {data:{session},error}=await supabase.auth.getSession();if(error||!session){location.replace('login.html'+location.search+location.hash);return}user=session.user;$('#logout').hidden=false;const invite=new URLSearchParams(location.search).get('invite');if(invite&&/^[a-f0-9]{64}$/i.test(invite))sessionStorage.setItem('steadyhands.portal.invite',invite);
  const p=await supabase.from('portal_profiles').select('full_name,phone').eq('user_id',user.id).maybeSingle();
  if(p.error){$('#main').innerHTML=empty('Unable to load profile',p.error.message);return}profile=p.data||{full_name:'',phone:''}; 
  const m=await supabase.from('portal_memberships').select('company_id,role').eq('user_id',user.id);
