@@ -215,7 +215,7 @@ async function redeemPreview(value){
 // Project purchase completion is tracked by each website's verified checkout records;
 // never reuse the former account-wide signature/payment state.
 async function checkPurchaseCompleted(){purchaseComplete=false}
-async function boot(){const {data:{session},error}=await supabase.auth.getSession();if(error||!session){location.replace('login.html'+location.search);return}user=session.user;const invite=new URLSearchParams(location.search).get('invite');if(invite&&/^[a-f0-9]{64}$/i.test(invite))sessionStorage.setItem('steadyhands.portal.invite',invite);
+async function boot(){const {data:{session},error}=await supabase.auth.getSession();if(error||!session){location.replace('login.html'+location.search+location.hash);return}user=session.user;const invite=new URLSearchParams(location.search).get('invite');if(invite&&/^[a-f0-9]{64}$/i.test(invite))sessionStorage.setItem('steadyhands.portal.invite',invite);
  const p=await supabase.from('portal_profiles').select('full_name,phone').eq('user_id',user.id).maybeSingle();
  if(p.error){$('#main').innerHTML=empty('Unable to load profile',p.error.message);return}profile=p.data||{full_name:'',phone:''}; if(!profile.full_name?.trim()||!String(user.user_metadata?.portal_company_name||'').trim()){location.replace('onboarding.html');return;}
  const m=await supabase.from('portal_memberships').select('company_id,role').eq('user_id',user.id);

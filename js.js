@@ -869,7 +869,7 @@ async function logout(){
   if(busy)return;
   awaitingSignupConfirmation=false;
   if(!demo){const {error}=await api.auth.signOut();if(error){message(error.message);return;}}
-  demo=false;state=blank();authMode='login';lastAuthNotice='';clearInterval(poll);clearInterval(clock);render();showOnboarding();
+  demo=false;state=blank();authMode='login';lastAuthNotice='';clearInterval(poll);clearInterval(clock);location.replace('login.html');
 }
 function renderFatal(error){
   showOnboarding();$('#stage').innerHTML=title('LET’S TRY THAT AGAIN','We couldn’t open your setup.',esc(error.message||'Check your connection and try again.'))+'<button class="primary" id="retry-onboarding" type="button">Try again</button><button class="text-button preview-help" type="button" data-contact-developer>Contact Kiara</button>';
@@ -888,7 +888,7 @@ async function ensurePortalAccess(client){
   if(demo){state=blank();showOnboarding();render();return promise;}
   try{
     const {data,error}=await api.auth.getSession();if(error)throw error;
-    if(!data?.session){state=blank();showOnboarding();render();}
+    if(!data?.session){location.replace('login.html'+location.search+location.hash);return promise;}
     else{await verifiedUser();await routeAfterAuthentication();}
   }catch(e){renderFatal(e);}
   return promise;
@@ -936,7 +936,7 @@ window.addEventListener('pageshow',recheckReturnedSquarePayment);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')recheckReturnedSquarePayment();});
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261017-unified-popups');
+  await import('./portal.js?v=20261208-login-page');
   attachPortalSummary();
 }
 
