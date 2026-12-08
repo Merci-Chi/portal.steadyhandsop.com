@@ -430,25 +430,28 @@ async function approvePreview(){
       // Re-resolve the linked record and preserve the latest project details.
       state.project=await checked(api.from('portal_website_projects').select('*').eq('id',state.project.id).eq('user_id',state.user.id).single());
       await loadPreview();if(!state.preview)throw new Error('Your linked preview could not be verified.');
-      if(state.previewApproved){if(directApproval){finishDirectApproval();return;}chooseStage();render(true);return;}
+      if(state.previewApproved){if(directApproval){await finishDirectApproval();return;}chooseStage();render(true);return;}
       if(state.project.status!=='draft')throw Error('This submitted project is locked and has no matching saved approval. Contact your design specialist to review the project.');
     }
     const details={...(state.project.details||{}),__design_source:'preview',__design_approved_at:state.previewApproved&&state.project.details?.__design_approved_at?state.project.details.__design_approved_at:new Date().toISOString(),__approved_preview:{...state.preview},...(directApproval?{__checkout_source:'preview-approval'}:{}),__checkout_developer:{name:CONFIG.developerName,email:CONFIG.supportEmail},...(state.preview.kind==='sitekey'?{__checkout_sitekey:state.preview.site_key}:{})};
     if(!demo)state.project=await checked(api.from('portal_website_projects').update({preview_code:state.preview.site_key,details,...(state.project.status==='draft'?{status:'awaiting_payment',submitted_at:new Date().toISOString()}:{})}).eq('id',state.project.id).eq('user_id',state.user.id).select().single());
     else state.project.details=details;
     state.previewApproved=true;if(!demo)rememberProject();
-    if(!demo&&directApproval){finishDirectApproval();return;}
+    if(!demo&&directApproval){await finishDirectApproval();return;}
     chooseStage();render(true);
     
   }catch(e){message(e.message||'Your approval could not be saved. Please try again.');}
   finally{busy=false;if(button.isConnected){button.disabled=!$('#approve-check')?.checked;button.textContent=directApproval?'Confirm design approval':'Approve preview & continue';}}
 }
-function finishDirectApproval(){
+async function finishDirectApproval(){
+  const saved=await checked(api.from('portal_website_projects').select('*').eq('id',state.project.id).eq('user_id',state.user.id).single());
+  if(!saved.details?.__design_approved_at||!samePreviewIdentity(saved.details.__approved_preview,state.preview))throw Error('The approved website could not be verified. Please try again.');
+  state.project=saved;
   directApproval=false;setupReady=false;setupError='';state.hasCheckout=false;
   for(const k of Object.keys(entryContext))delete entryContext[k];
   storage.remove('steadyhands.checkout.entry',true);
   const url=new URL(location.href);for(const k of ['approve','invite','sitekey','preview','preview_code','project','sale'])url.searchParams.delete(k);url.hash='website';history.replaceState(history.state,'',url);
-  releasePortal();window.dispatchEvent(new HashChangeEvent('hashchange'));window.dispatchEvent(new CustomEvent('steadyhands:setup-closed'));
+  releasePortal();window.dispatchEvent(new HashChangeEvent('hashchange'));window.dispatchEvent(new CustomEvent('steadyhands:setup-closed',{detail:{project:saved}}));
   const notice=document.createElement('div');notice.className='merchant-return-notice';notice.setAttribute('role','status');notice.textContent='Design approved. Your agreement and separate payments are available in My Websites.';document.body.append(notice);setTimeout(()=>notice.remove(),10000);
 }
 async function assertPreviewApproval(){
@@ -1009,7 +1012,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-approval-only');
+  await import('./portal.js?v=20261208-website-menu');
   attachPortalSummary();attachResumeDashboard();if(directApproval&&setupReady&&!setupError){location.hash='website';resumeOnboarding();}
 }
 

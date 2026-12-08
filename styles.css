@@ -587,3 +587,5 @@ body .layout{height:calc(100dvh - var(--app-header-height) - var(--translate-ban
 
 /* Keep the profile heading visually separate from saved setup and payment cards. */
 .project-card-body>.project-top+.project-step-card{margin-top:20px}.project-card-body>.project-top+.project-step-grid{margin-top:20px}
+
+.project-more{position:relative;flex:none;margin-left:auto}.project-more summary{list-style:none;cursor:pointer;border:1px solid #dce7f4;background:#eaf2fc;color:#174c85;border-radius:10px;padding:10px 14px;font-size:16px;letter-spacing:2px;line-height:1.2}.project-more summary::-webkit-details-marker{display:none}.project-more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:145px;background:white;border:1px solid #dce7f4;border-radius:10px;padding:5px;box-shadow:0 8px 24px #16345b22}.project-more-menu button{display:block;text-align:left;width:100%;background:none;border:0;padding:10px 12px;color:#173459;border-radius:6px;cursor:pointer}.project-more-menu button:hover{background:#edf4fc}.project-delete-option{color:#b42332!important}.project-card:has(.project-more[open]){overflow:visible;position:relative;z-index:3}

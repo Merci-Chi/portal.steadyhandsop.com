@@ -1,12 +1,12 @@
 import {supabase} from './supabase-client.js';
 import {verifyCustomerCheckout} from './square-checkout.js?v=20261016-payment-order';
-import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261208-approval-only';
+import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261208-website-menu';
 const $=s=>document.querySelector(s),safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user=null,profile=null,companies=[],current=null,requests=[],previews=[];
 let invitationError='',invitationPreviews=[];
 let privateFulfillmentProgress=[];
 let purchaseComplete=false;
-let projectManager=null;
+let projectManager=null,pendingApprovedProject=null;
 let approvedPreviewKeys=new Set();
 const publicPreviewCodes={'SHS-GHWH26M9R7Q2':{site_title:'Greenhouse Water Heaters',preview_url:'https://steadyhandsop.com/sites/greenhousewaterheaters/'}};
 const normalizePreviewCode=v=>String(v||'').trim().toUpperCase();
@@ -222,7 +222,7 @@ async function boot(){const {data:{session},error}=await supabase.auth.getSessio
  const m=await supabase.from('portal_memberships').select('company_id,role').eq('user_id',user.id);
  if(m.error){$('#main').innerHTML=empty('Unable to load memberships',m.error.message);return}
  if(m.data?.length){const ids=m.data.map(x=>x.company_id);const c=await supabase.from('portal_companies').select('id,company_name,status').in('id',ids);if(c.error){$('#main').innerHTML=empty('Unable to load companies',c.error.message);return}companies=c.data||[];current=companies[0]||null}
- await redeemSalespersonInvitation();await loadRecords();projectManager=await initWebsiteProjects({supabase,user,refresh:render,getPreviews:()=>[...previews,...Object.entries(publicPreviewCodes).filter(([key])=>!previews.some(p=>p.site_key===key)).map(([site_key,p])=>({...p,site_key}))]});await loadCustomerFulfillment();await checkPurchaseCompleted();$('#company-label').textContent=current?.company_name||user.user_metadata?.portal_company_name||'My Workspace';$('#company-letter').textContent=(current?.company_name||user.user_metadata?.portal_company_name||'S').charAt(0).toUpperCase();render();
+ await redeemSalespersonInvitation();await loadRecords();projectManager=await initWebsiteProjects({supabase,user,refresh:render,getPreviews:()=>[...previews,...Object.entries(publicPreviewCodes).filter(([key])=>!previews.some(p=>p.site_key===key)).map(([site_key,p])=>({...p,site_key}))]});if(pendingApprovedProject){const saved=pendingApprovedProject;pendingApprovedProject=null;await projectManager.reload(saved).catch(()=>{});}await loadCustomerFulfillment();await checkPurchaseCompleted();$('#company-label').textContent=current?.company_name||user.user_metadata?.portal_company_name||'My Workspace';$('#company-letter').textContent=(current?.company_name||user.user_metadata?.portal_company_name||'S').charAt(0).toUpperCase();render();
 }
-window.addEventListener('steadyhands:setup-closed',()=>{projectManager?.reload?.().catch(()=>{})});
+window.addEventListener('steadyhands:setup-closed',e=>{const saved=e.detail?.project;if(!projectManager){if(saved)pendingApprovedProject=saved;return}projectManager.reload(saved).catch(()=>{})});
 supabase.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')location.replace('login.html')});showInitialOverviewSkeleton();boot();
