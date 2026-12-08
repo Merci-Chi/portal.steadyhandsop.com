@@ -1,5 +1,5 @@
 import {supabase} from './supabase-client.js';
-import {openWebsitePreviewQuestionnaire,formatWebsiteQuestionnaireBrief} from './website-projects.js?v=20261208-production';
+import {openWebsitePreviewQuestionnaire,formatWebsiteQuestionnaireBrief} from './website-projects.js?v=20261208-profile';
 const types={preview:'Request a Free Preview',change:'Website Changes',email:'Business Email',admin:'Admin Access',billing:'Billing Question',support:'Support',other:'Other'};
 const $=q=>document.querySelector(q);
 let step=0,mode='email',working=false,success=false;

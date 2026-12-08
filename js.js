@@ -1003,7 +1003,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-production');
+  await import('./portal.js?v=20261208-profile');
   attachPortalSummary();attachResumeDashboard();
 }
 
