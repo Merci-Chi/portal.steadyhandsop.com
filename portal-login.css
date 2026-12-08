@@ -130,3 +130,5 @@ body{background:#edf4fd}
 
 /* Required field indicators are inline with their labels. */
 .required-star{color:#c33b42;font-weight:800;margin-left:2px;display:inline}
+
+.login-help-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px}.login-help-row #forgot,.login-help-row .outreach-forgot{margin:0;font-size:12px;padding:4px 0}.otp-panel{margin-top:12px;padding:12px;border:1px solid #dbe6f4;border-radius:11px;background:#f8faff}.otp-panel label{display:block;font-size:12px;font-weight:800;margin-bottom:6px}.otp-panel #verify-code{margin-top:10px;min-height:40px}.otp-panel #cancel-code{display:block;margin:5px auto 0}
