@@ -102,7 +102,7 @@ function contactDesignSpecialist(id){
 
 
 let resumeListDismissed=false;
-function guidedPending(p){return !p.details?.__archived&&['draft','awaiting_payment'].includes(p.status)&&!p.details?.__checkout_submission&&['portal-popup','guided-checkout'].includes(p.details?.__checkout_source)}
+function guidedPending(p){return !p.details?.__archived&&['draft','awaiting_payment'].includes(p.status)&&!p.details?.__checkout_submission&&(['portal-popup','guided-checkout'].includes(p.details?.__checkout_source)||(p.details?.__checkout_source==='preview-approval'&&!p.details?.__design_approved_at))}
 function unfinished(p){if(p.details?.__archived||!['draft','awaiting_payment'].includes(p.status)||p.details?.__checkout_submission)return false;if(guidedPending(p))return true;return projectHasStarted(p)}
 function resumeAction(p){
  const id=esc(p.id),s=projectCompletion.get(p.id)||{};

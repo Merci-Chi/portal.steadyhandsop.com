@@ -584,3 +584,6 @@ body .layout{height:calc(100dvh - var(--app-header-height) - var(--translate-ban
 
 /* Match Language and Log Out controls; hidden until authentication succeeds. */
 #logout[hidden]{display:none!important}.top-right .header-logout{flex:none;white-space:nowrap}.top-right .header-logout:disabled{opacity:.6;cursor:wait}
+
+/* Keep the profile heading visually separate from saved setup and payment cards. */
+.project-card-body>.project-top+.project-step-card{margin-top:20px}.project-card-body>.project-top+.project-step-grid{margin-top:20px}

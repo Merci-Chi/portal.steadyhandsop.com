@@ -1,6 +1,6 @@
 import {supabase} from './supabase-client.js';
 import {verifyCustomerCheckout} from './square-checkout.js?v=20261016-payment-order';
-import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261208-preview-entry';
+import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261208-preview-confirm';
 const $=s=>document.querySelector(s),safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let user=null,profile=null,companies=[],current=null,requests=[],previews=[];
 let invitationError='',invitationPreviews=[];

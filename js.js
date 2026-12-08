@@ -437,7 +437,7 @@ async function approvePreview(){
       state.project=await checked(api.from('portal_website_projects').select('*').eq('id',state.project.id).eq('user_id',state.user.id).single());
       await loadPreview();if(!state.preview)throw new Error('Your linked preview could not be verified.');
     }
-    const details={...(state.project.details||{}),__design_source:'preview',__design_approved_at:new Date().toISOString(),__approved_preview:{...state.preview},...(directApproval?{__checkout_source:'preview-approval'}:{}),__checkout_developer:{name:CONFIG.developerName,email:CONFIG.supportEmail},...(state.preview.kind==='sitekey'?{__checkout_sitekey:state.preview.site_key}:{})};
+    const details={...(state.project.details||{}),__design_source:'preview',__design_approved_at:state.previewApproved&&state.project.details?.__design_approved_at?state.project.details.__design_approved_at:new Date().toISOString(),__approved_preview:{...state.preview},...(directApproval?{__checkout_source:'preview-approval'}:{}),__checkout_developer:{name:CONFIG.developerName,email:CONFIG.supportEmail},...(state.preview.kind==='sitekey'?{__checkout_sitekey:state.preview.site_key}:{})};
     if(!demo)state.project=await checked(api.from('portal_website_projects').update({preview_code:state.preview.site_key,details,...(state.project.status==='draft'?{status:'awaiting_payment',submitted_at:new Date().toISOString()}:{})}).eq('id',state.project.id).eq('user_id',state.user.id).select().single());
     else state.project.details=details;
     state.previewApproved=true;if(!demo)rememberProject();
@@ -816,10 +816,10 @@ async function prepareEntry(){
     return true;
   }
   if(entryContext.sitekey&&!hadInvite&&!entryContext.sale&&!redeemedSale){
-    state.project=ownedProjects.find(p=>existingSiteKey(p)===entryContext.sitekey)||null;return true;
+    state.project=ownedProjects.find(p=>!p.details?.__archived&&existingSiteKey(p)===entryContext.sitekey)||null;return true;
   }
   if(entryContext.preview){
-    state.project=ownedProjects.find(p=>String(p.preview_code||p.details?.__checkout_entry_preview||'').toUpperCase()===entryContext.preview)||null;
+    state.project=ownedProjects.find(p=>!p.details?.__archived&&String(p.preview_code||p.details?.__checkout_entry_preview||'').toUpperCase()===entryContext.preview)||null;
     return true;
   }
   const choices=await salesPreviews(hadInvite);
@@ -848,7 +848,7 @@ async function routeAfterAuthentication(){
   await continueProfileOrCheckout();
 }
 async function continueAfterProfile(){
-  if(!state.hasCheckout||completedProject(state.project)){
+  if(!state.hasCheckout||(!directApproval&&completedProject(state.project))){
     setupReady=false;
     if(completedProject(state.project))state.submitted=state.project.details.__checkout_submission;
     releasePortal();return;
@@ -857,7 +857,7 @@ async function continueAfterProfile(){
   if(directApproval&&entryContext.preview&&!state.salesPreview&&!state.project)await loadPreview();
   await ensureProject(state.salesPreview?.site_title||state.preview?.site_title||state.user.user_metadata.portal_company_name||'My website');
   if(state.salesPreview)state.preview={site_key:state.salesPreview.site_key,site_title:state.salesPreview.site_title,preview_url:state.salesPreview.preview_url};
-  await loadPreview();if(directApproval&&state.previewApproved){finishDirectApproval();return;}if(directApproval){state.stage=0.5;presentSetup();return;}state.agreement=await loadAgreement();
+  await loadPreview();if(directApproval){if(!state.preview)throw Error('Your linked preview could not be verified.');state.stage=0.5;presentSetup();return;}state.agreement=await loadAgreement();
   if(state.agreement)await hydratePayments();
   chooseStage();presentSetup();
 }
@@ -865,7 +865,7 @@ async function ensureProject(name){
   if(state.project){rememberProject();return;}
   const details={business_name:name,hosting_plan:'standard',__checkout_source:directApproval?'preview-approval':'portal-popup',__checkout_entry_preview:entryContext.preview||null,...(entryContext.sitekey?{__checkout_sitekey:entryContext.sitekey}:{}),pages:[],features:[],...(state.salesPreview?{__sales_sale_id:state.salesPreview.sale_id}:{})};
   // Create the same draft as the regular portal. Approval below submits it for payment.
-  state.project=await checked(api.from('portal_website_projects').insert({user_id:state.user.id,display_name:name,status:'draft',details}).select().single());
+  state.project=await checked(api.from('portal_website_projects').insert({user_id:state.user.id,display_name:name,status:'draft',...(directApproval&&state.preview?{preview_code:state.preview.site_key}:{}),details}).select().single());
   ownedProjects.unshift(state.project);rememberProject();
 }
 function chooseStage(){
@@ -1016,8 +1016,8 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-preview-entry');
-  attachPortalSummary();attachResumeDashboard();if(directApproval&&setupReady&&!setupError){resumeOnboarding();}
+  await import('./portal.js?v=20261208-preview-confirm');
+  attachPortalSummary();attachResumeDashboard();if(directApproval&&setupReady&&!setupError){location.hash='website';resumeOnboarding();}
 }
 
 // Embedded agreement and logo follow; no extra local files are required.
