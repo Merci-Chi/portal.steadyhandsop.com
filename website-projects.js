@@ -48,10 +48,11 @@ function projectHasStarted(p){
 }
 async function loadProjectCompletion(){
  const priorViewer=viewer.id;
- const {data:agreements,error}=await api.from('portal_project_agreements').select('project_id').eq('user_id',viewer.id).eq('agreement_version','2026-10-14-project-v1').eq('acknowledged',true);
+ const {data:agreements,error}=await api.from('portal_project_agreements').select('id,project_id').eq('user_id',viewer.id).eq('agreement_version','2026-10-14-project-v1').eq('acknowledged',true);
  const signed=new Set((Array.isArray(agreements)?agreements:[]).map(a=>a.project_id));
  await Promise.allSettled(projects.map(async p=>{
   const previous=projectCompletion.get(p.id)||{},state={...previous,agreementSigned:error?!!previous.agreementSigned:signed.has(p.id)};
+  const agreement=agreements?.find(a=>a.project_id===p.id);state.developmentWaived=false;if(agreement)try{const {data,error}=await api.functions.invoke('portal-promo',{body:{action:'status',projectId:p.id,agreementId:agreement.id}});state.developmentWaived=!error&&data?.projectId===p.id&&data.developmentBypass===true}catch{}
   const sessions=viewer.user_metadata?.portal_project_purchase_drafts?.[p.id]?.checkoutSessions||{};
   for(const purpose of ['development','hosting']){
    if(!sessions[purpose]){state[purpose]=null;state[purpose+'Unavailable']=false;continue}
@@ -64,7 +65,7 @@ async function loadProjectCompletion(){
 function projectSteps(p){
  const id=esc(p.id),approved=!!p.details?.__design_approved_at,state=projectCompletion.get(p.id)||{};
  if(!projectHasStarted(p))return '<section class="project-step-card project-start-card"><span class="home-kicker">MAKE A SITE</span><h4>How would you like to start?</h4><p>Create a site from questions, or approve a preview you already have.</p><div class="project-step-actions"><button type="button" class="secondary" data-project-edit="'+id+'">Create a Site from Questions</button><button type="button" class="secondary" data-project-approve="'+id+'">Ready to Approve a Preview</button></div></section>';
- const paid=purpose=>state[purpose]?.verified===true;
+ const paid=purpose=>state[purpose]?.verified===true||(purpose==='development'&&state.developmentWaived===true);
  const action=(stage,label)=>{
   const locked=stage==='design'?!paid('development')&&!state.agreementSigned:stage==='hosting'?!paid('hosting')&&!state.agreementSigned:false;
   const hint=stage==='design'||!state.agreementSigned?'Sign the agreement first.':'Complete development payment first.';
@@ -72,7 +73,7 @@ function projectSteps(p){
  };
  return '<div class="project-step-grid project-purchase-grid">'+
  '<section class="project-step-card '+(state.agreementSigned?'is-complete':'')+'"><span class="home-kicker">01 · AGREEMENT</span><h4>Agreement</h4><p>'+(state.agreementSigned?'Your signed agreement is saved.':'Sign the agreement for this website.')+'</p>'+action('agreement',state.agreementSigned?'Review Agreement':'Start Agreement')+'</section>'+
- '<section class="project-step-card '+(paid('development')?'is-complete':'')+'"><span class="home-kicker">02 · DEVELOPMENT</span><h4>Development</h4><p>'+(paid('development')?'Your development payment is confirmed.':'Website development is $100 once, separate from hosting.')+'</p><div class="project-step-tools">'+(!approved?'<button type="button" class="project-subaction" data-project-edit="'+id+'">'+(p.status==='draft'?'Continue Site Questions':'Edit Website Details')+'</button>':'')+'<button type="button" class="project-subaction" data-project-approve="'+id+'">'+(approved?'View Approved Preview':'Approve Preview')+'</button></div>'+action('design',paid('development')?'Review Invoice':state.developmentUnavailable?'Check Payment Status':'Pay for Development')+'</section>'+
+ '<section class="project-step-card '+(paid('development')?'is-complete':'')+'"><span class="home-kicker">02 · DEVELOPMENT</span><h4>Development</h4><p>'+(paid('development')?(state.developmentWaived?'Your development fee was waived by code.':'Your development payment is confirmed.'):'Website development is $100 once, separate from hosting.')+'</p><div class="project-step-tools">'+(!approved?'<button type="button" class="project-subaction" data-project-edit="'+id+'">'+(p.status==='draft'?'Continue Site Questions':'Edit Website Details')+'</button>':'')+'<button type="button" class="project-subaction" data-project-approve="'+id+'">'+(approved?'View Approved Preview':'Approve Preview')+'</button></div>'+action('design',paid('development')?(state.developmentWaived?'View Applied Code':'Review Invoice'):state.developmentUnavailable?'Check Payment Status':'Pay for Development')+'</section>'+
  '<section class="project-step-card '+(paid('hosting')?'is-complete':'')+'"><span class="home-kicker">03 · HOSTING</span><h4>Hosting</h4><p>'+(paid('hosting')?'Your hosting payment is confirmed.':'Standard Hosting is $20/month. Business Hosting is $30/month.')+'</p>'+action('hosting',paid('hosting')?'Review Invoice':state.hostingUnavailable?'Check Payment Status':'Pay for Hosting')+'</section></div>';
 }
 function contactDesignSpecialist(id){

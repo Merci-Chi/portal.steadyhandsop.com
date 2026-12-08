@@ -1,4 +1,4 @@
-import {hostingCards} from './website-projects.js?v=20261208-menu-support';
+import {hostingCards} from './website-projects.js?v=20261208-dev-code';
 import {supabase} from './supabase-client.js';
 import {createCustomerCheckout,getCustomerCheckoutStatus} from './square-checkout.js?v=20261016-payment-order';
 function createJourneyDialog(name){
@@ -114,8 +114,9 @@ async function savePurchaseDraft(){
 function completedCount(){return !signedAgreement?0:!designPaid?1:!hostingPaid?2:3}
 function promoUI(purpose){return '<section class="purchase-code-box"><button type="button" class="purchase-code-toggle" data-open-code="'+purpose+'"><span>Have a code?</span></button><div class="purchase-code-fields" hidden><label>Enter your code</label><div class="purchase-code-input-row"><input type="text" autocomplete="off" spellcheck="false" placeholder="Enter your code" maxlength="80"><button type="button" class="secondary" data-apply-code="'+purpose+'">Apply</button></div><small role="status" class="purchase-code-feedback"></small></div></section>'}
 async function codeStatus(){
- const {data,error}=await supabase.functions.invoke('portal-promo',{body:{action:'status'}});
+ const {data,error}=await supabase.functions.invoke('portal-promo',{body:{action:'status',projectId:purchaseProject.id,agreementId:signedAgreement.id}});
  if(error||!data||data.message)throw new Error(data?.message||'Code service is not ready. Apply your server setup first.');
+ if(data.projectId!==purchaseProject.id)throw Error('Code status was not verified for this website.');
  developmentBypass=data.developmentBypass===true;
  hostingDiscount=data.hostingDiscount===true;
 }
@@ -130,10 +131,12 @@ function purchaseMarkup(){
   body='<div class="journey-approval-screen"><span class="journey-approval-check" aria-hidden="true">✓</span><h3>Agreement Approved</h3><p>Your signed agreement for this website has been saved successfully.</p><p class="journey-approval-date">Signed: '+signedDateText()+'</p><button type="button" id="journey-download-signed" class="primary">↓ Download Signed PDF</button><button type="button" id="journey-signed-continue" class="secondary">Return to Website Cards</button></div>';
  }else if(purchaseStep===0){
   body='<h3>Sign Agreement</h3><p>Review and sign for this website before paying.</p><div class="journey-info"><strong>Current agreement</strong><p>Read the <button type="button" class="journey-terms-link" id="journey-view-terms">Website Services Agreement (PDF)</button> version October 14, 2026.</p></div><label class="journey-sign-label">Signature</label><canvas id="journey-sign" width="760" height="220" aria-label="Draw a signature"></canvas><button type="button" class="secondary" id="journey-clear-sign">Clear Signature</button><label class="journey-agree"><input type="checkbox" id="journey-agree"> I have read and agree to the website service agreement.</label><button class="primary" id="journey-sign-submit" type="button">Sign Agreement</button>';
+ }else if(purchaseStep===1&&developmentBypass){
+  body='<h3>Development Fee Waived</h3><p>Your code has been verified for this website. No development payment is required.</p><button type="button" class="primary" id="journey-return-cards">Return to Website Cards</button>';
  }else if(purchaseStep===1&&designPaid){
   body=invoiceMarkup('development');
  }else if(purchaseStep===1){
-  body='<h3>Development Payment</h3><p>One-time website development</p><div class="journey-purchase-total"><strong>Development</strong><span>'+'$100 once'+'</span></div>'+(checkoutSessions.development?'<button type="button" class="secondary" id="purchase-verify">I’ve Completed Payment — Check Status</button>':'')+'<button type="button" class="primary" id="pay-website-design">Pay $100 for Development</button>';
+  body='<h3>Development Payment</h3><p>One-time website development</p><div class="journey-purchase-total"><strong>Development</strong><span>'+'$100 once'+'</span></div>'+promoUI('development_bypass')+(checkoutSessions.development?'<button type="button" class="secondary" id="purchase-verify">I’ve Completed Payment — Check Status</button>':'')+'<button type="button" class="primary" id="pay-website-design">Pay $100 for Development</button>';
  }else if(hostingPaid){
   body=invoiceMarkup('hosting');
  }else{
@@ -178,7 +181,7 @@ function renderPurchase(){
  const title=requestedPurchaseStage===0?(signedAgreement?'Review Agreement':'Start Agreement'):(requestedPurchaseStage===1?designPaid:hostingPaid)?'Review Invoice':requestedPurchaseStage===1?'Pay for Development':'Pay for Hosting';
  open(purchaseMarkup(),title);
  wrapper.querySelectorAll('[data-open-code]').forEach(b=>b.onclick=()=>{const p=b.closest('.purchase-code-box').querySelector('.purchase-code-fields');p.hidden=!p.hidden;if(!p.hidden)p.querySelector('input').focus()});
- wrapper.querySelectorAll('[data-apply-code]').forEach(b=>b.onclick=async()=>{const p=b.closest('.purchase-code-fields'),note=p.querySelector('.purchase-code-feedback'),code=p.querySelector('input').value.trim();if(!code){note.textContent='Enter your code.';return}b.disabled=true;note.textContent='Verifying code…';try{const {data,error}=await supabase.functions.invoke('portal-promo',{body:{action:'redeem',purpose:b.dataset.applyCode,code}});if(error||data?.message)throw new Error(data?.message||'Unable to validate code');if(data?.valid!==true){note.textContent='Invalid code for this step.';return}await codeStatus();renderPurchase();$('#purchase-notice').textContent=developmentBypass?'Development fee waived. Return to your website cards to pay for hosting.':'Code applied successfully.'}catch(e){note.textContent=e.message||'Code could not be applied.'}finally{b.disabled=false}});
+ wrapper.querySelectorAll('[data-apply-code]').forEach(b=>b.onclick=async()=>{const p=b.closest('.purchase-code-fields'),note=p.querySelector('.purchase-code-feedback'),code=p.querySelector('input').value.trim();if(!code){note.textContent='Enter your code.';return}b.disabled=true;note.textContent='Verifying code…';try{const {data,error}=await supabase.functions.invoke('portal-promo',{body:{action:'redeem',purpose:b.dataset.applyCode,code,projectId:purchaseProject.id,agreementId:signedAgreement.id}});if(error||data?.message)throw new Error(data?.message||'Unable to validate code');if(data?.valid!==true){note.textContent='Invalid code for this step.';return}await codeStatus();if(b.dataset.applyCode==='development_bypass'&&!developmentBypass)throw Error('The development waiver could not be confirmed for this website.');window.dispatchEvent(new CustomEvent('steadyhands:project-status-changed'));renderPurchase();$('#purchase-notice').textContent=developmentBypass?'Development fee waived. Return to your website cards to pay for hosting.':'Code applied successfully.'}catch(e){note.textContent=e.message||'Code could not be applied.'}finally{b.disabled=false}});
  setupSignatureCanvas();
  const sign=$('#journey-sign-submit');
  if(sign)sign.onclick=async()=>{
@@ -279,7 +282,8 @@ document.addEventListener('steadyhands:purchase-options',async event=>{
  designPaid=false;hostingPaid=false;developmentBypass=false;hostingDiscount=false;paymentDocuments={development:null,hosting:null};
  try{signedAgreement=await loadSignedAgreement(user.id)}catch(e){open('<p class="journey-info">Unable to load project agreement. Run PROJECT_PURCHASE_SETUP.sql first. '+String(e.message||e).replace(/[<>]/g,'')+'</p>','Agreement Status');return}
  purchaseStep=signedAgreement?1:0;
- // Discount redemption must also be made project-specific on the server. Do not apply account-wide promo flags.
+ // Only accept a server-confirmed website-specific waiver.
+ if(signedAgreement)try{await codeStatus()}catch(e){console.warn('Project code status unavailable',e)}
  await refreshPaymentStatus();
  renderPurchase();
 });
