@@ -37,7 +37,7 @@ const CONFIG = Object.freeze({
   development: 100, standard: 20, business: 30,
   currency: 'USD', maxDays: 5
 });
-const root=document.createElement('div');root.id='steady-checkout';root.innerHTML='<dialog id="onboarding-dialog" aria-labelledby="stage-title"><header class="popup-brand"><img id="brand-logo" alt="" width="34" height="34"><div><strong>STEADY HANDS</strong><span>YOUR CLIENT PORTAL</span></div><button type="button" id="popup-signout" hidden>Log out</button><button id="popup-close" type="button" aria-label="Close setup">×</button></header><div id="account-welcome" hidden></div><div id="welcome" class="welcome"><strong>Thank you for working with us.</strong><p>We’re not a build-and-vanish company. Your website comes with ongoing support after launch.</p></div><section class="checkout"><div id="demo-banner" class="demo-banner" hidden><span>PREVIEW ONLY · No account or payment created.</span><button id="leave-demo" type="button">Exit preview</button></div><div class="progress-top"><span id="step-caption">STEP 1 OF 7</span><span id="progress-percent">0% complete</span></div><div class="progress-track" role="progressbar" aria-label="Website setup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div><ol class="steps" hidden><li data-step="0">Account</li><li data-step="0.5">Preview</li><li data-step="0.75">Agreement</li><li data-step="1">Development</li><li data-step="2">Hosting</li><li data-step="3">Confirm</li><li data-step="4">Domain</li></ol><div id="stage" aria-live="polite"></div><div class="checkout-footer"><span>Secure account · Square payments</span><button id="preview-flow" type="button">Preview the flow</button></div></section></dialog><dialog id="modal" aria-labelledby="modal-title"><button id="modal-close" class="modal-close" aria-label="Close dialog" type="button">×</button><div id="modal-content"></div></dialog>';document.body.appendChild(root);
+const root=document.createElement('div');root.id='steady-checkout';root.innerHTML='<dialog id="onboarding-dialog" aria-labelledby="stage-title"><header class="popup-brand"><img id="brand-logo" alt="" width="34" height="34"><div><strong>STEADY HANDS</strong><span>YOUR CLIENT PORTAL</span></div><button type="button" id="popup-signout" hidden>Log out</button><button id="popup-close" type="button" aria-label="Close setup">×</button></header><div id="account-welcome" hidden></div><div id="welcome" class="welcome"><strong>Thank you for working with us.</strong><p>We’re not a build-and-vanish company. Your website comes with ongoing support after launch.</p></div><section class="checkout"><div id="demo-banner" class="demo-banner" hidden><span>PREVIEW ONLY · No account or payment created.</span><button id="leave-demo" type="button">Exit preview</button></div><div id="stage" aria-live="polite"></div><div class="checkout-footer"><span>Secure account · Square payments</span><button id="preview-flow" type="button">Preview the flow</button></div></section></dialog><dialog id="modal" aria-labelledby="modal-title"><button id="modal-close" class="modal-close" aria-label="Close dialog" type="button">×</button><div id="modal-content"></div></dialog>';document.body.appendChild(root);
 const $=selector=>root.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => new Intl.NumberFormat('en-US',{style:'currency',currency:CONFIG.currency,maximumFractionDigits:0}).format(n);
@@ -80,16 +80,10 @@ function primary(text,id,disabled=false) { return `<button class="primary" id="$
 function title(tag,heading,sub) { return `${tag?`<p class="tag">${tag}</p>`:''}<h2 id="stage-title" tabindex="-1">${heading}</h2><p class="sub">${sub}</p>`; }
 function focusStage() { $('#onboarding-dialog').scrollTop=0;$('#stage-title')?.focus({preventScroll:true}); if(window.matchMedia('(max-width:759px)').matches && state.stage>0) window.scrollTo({top:0,behavior:'instant'}); }
 function updateProgress() {
-  const order=[0,0.5,0.75,1,2,3,4], index=state.stage===0.1?0:state.stage===0.25?1:order.indexOf(state.stage), s=Math.min(state.stage,4), percent=state.stage===5?100:Math.round(Math.max(0,index)*100/7);
-  $('#step-caption').textContent=state.stage===5?'YOU’RE ALL SET':`STEP ${index+1} OF 7`;
-  $('#progress-percent').textContent=`${percent}% complete`;
-  $('#progress-fill').style.width=`${percent}%`;
-  $('.progress-track').setAttribute('aria-valuenow',String(percent));
-  root.querySelectorAll('[data-step]').forEach(el=>{const n=Number(el.dataset.step);el.classList.toggle('active',n===s&&state.stage<5);el.classList.toggle('complete',n<s||state.stage===5);if(n===s&&state.stage<5)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
-  root.classList.toggle('flow-started',state.stage>=1);$('#welcome').hidden=![0,0.5].includes(state.stage);$('#popup-signout').hidden=demo||!state.user;
+  root.classList.toggle('approval-only',directApproval&&!demo);root.classList.toggle('flow-started',state.stage>=1);$('#welcome').hidden=directApproval||![0,0.5].includes(state.stage);$('#popup-signout').hidden=demo||!state.user;
   document.querySelector('#logout').hidden=demo||!state.user;
   $('#account-welcome').hidden=state.stage!==0;
-  $('#demo-banner').hidden=!demo;$('#preview-flow').hidden=demo;
+  $('#demo-banner').hidden=!demo;$('#preview-flow').hidden=demo||directApproval;
 }
 function render(focus=false) {
   clearInterval(clock);clearInterval(poll);clock=null;poll=null;
@@ -410,8 +404,8 @@ async function loadPreview(){
 }
 function renderPreview(){
   const preview=state.preview;
-  $('#stage').innerHTML=title('YOUR WEBSITE PREVIEW','A first look at your website.','Review your site below. Approve the preview so Kiara can finish it with your final details.')+
-    (preview?`<div class="website-preview"><div class="preview-toolbar"><span class="browser-dots" aria-hidden="true">● ● ●</span><strong>${esc(preview.site_title)}</strong><span class="preview-status">PREVIEW</span></div><div class="preview-viewport"><iframe id="site-preview" title="Website preview for ${esc(preview.site_title)}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" loading="eager"></iframe></div><div class="preview-caption"><span>Preview created by <strong>Kiara</strong></span>${!demo?`<a href="${esc(preview.preview_url)}" target="_blank" rel="noopener noreferrer">Open full preview ↗</a>`:'<span>Example website</span>'}</div></div><p class="hint">If the embedded preview is unavailable, use “Open full preview” to review your website.</p><label class="check-label"><input id="approve-check" type="checkbox"><span>I have reviewed this preview and approve its design. I understand Kiara will finish the website after checkout.</span></label><p id="message" class="message" role="status"></p>${primary(directApproval?'Confirm design approval':'Approve preview & continue','approve-preview',true)}<button type="button" class="text-button preview-help" data-contact-developer>Need changes first? Contact Kiara</button>`:
+  $('#stage').innerHTML=title('WEBSITE PREVIEW','Approve your preview','Review your design and confirm your approval below.')+
+    (preview?`<div class="website-preview"><div class="preview-toolbar"><span class="browser-dots" aria-hidden="true">● ● ●</span><strong>${esc(preview.site_title)}</strong><span class="preview-status">PREVIEW</span></div><div class="preview-viewport"><iframe id="site-preview" title="Website preview for ${esc(preview.site_title)}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" loading="eager"></iframe></div><div class="preview-caption"><span>Preview created by <strong>Kiara</strong></span>${!demo?`<a href="${esc(preview.preview_url)}" target="_blank" rel="noopener noreferrer">Open full preview ↗</a>`:'<span>Example website</span>'}</div></div><p class="hint">If the embedded preview is unavailable, use “Open full preview” to review your website.</p><label class="check-label"><input id="approve-check" type="checkbox"><span>I have reviewed this preview and approve its design.</span></label><p id="message" class="message" role="status"></p>${primary(directApproval?'Confirm design approval':'Approve preview & continue','approve-preview',true)}<button type="button" class="text-button preview-help" data-contact-developer>Need changes first? Contact Kiara</button>`:
     `<div class="notice"><strong>Let’s connect your preview.</strong><br>Use the checkout link sent from your website preview, or enter the preview code Kiara shared with you.</div><form id="preview-code-form"><label class="field"><span>Preview code</span><input id="preview-code" maxlength="100" autocapitalize="characters" placeholder="Your preview code" required></label><button class="secondary" id="load-preview" type="submit">Load my preview</button></form><p id="message" class="message" role="status"></p><button type="button" class="text-button preview-help" data-contact-developer>Contact Kiara for your preview link</button>`);
   if(preview){
     const frame=$('#site-preview');
@@ -436,6 +430,8 @@ async function approvePreview(){
       // Re-resolve the linked record and preserve the latest project details.
       state.project=await checked(api.from('portal_website_projects').select('*').eq('id',state.project.id).eq('user_id',state.user.id).single());
       await loadPreview();if(!state.preview)throw new Error('Your linked preview could not be verified.');
+      if(state.previewApproved){if(directApproval){finishDirectApproval();return;}chooseStage();render(true);return;}
+      if(state.project.status!=='draft')throw Error('This submitted project is locked and has no matching saved approval. Contact your design specialist to review the project.');
     }
     const details={...(state.project.details||{}),__design_source:'preview',__design_approved_at:state.previewApproved&&state.project.details?.__design_approved_at?state.project.details.__design_approved_at:new Date().toISOString(),__approved_preview:{...state.preview},...(directApproval?{__checkout_source:'preview-approval'}:{}),__checkout_developer:{name:CONFIG.developerName,email:CONFIG.supportEmail},...(state.preview.kind==='sitekey'?{__checkout_sitekey:state.preview.site_key}:{})};
     if(!demo)state.project=await checked(api.from('portal_website_projects').update({preview_code:state.preview.site_key,details,...(state.project.status==='draft'?{status:'awaiting_payment',submitted_at:new Date().toISOString()}:{})}).eq('id',state.project.id).eq('user_id',state.user.id).select().single());
@@ -989,9 +985,6 @@ function attachResumeDashboard(){
     if(state.project&&setupReady&&!setupError&&!completedProject(state.project)&&next[state.stage]){
       const row=Array.from(main.querySelectorAll('[data-resume-next]')).find(el=>el.dataset.resumeNext===String(state.project.id));
       if(row&&row.textContent!==next[state.stage])row.textContent=next[state.stage];
-      const progress=Array.from(main.querySelectorAll('[data-resume-progress]')).find(el=>el.dataset.resumeProgress===String(state.project.id));
-      const index=[0,0.5,0.75,1,2,3,4].indexOf(state.stage);
-      if(progress&&index>=0){const pct=Math.round(index*100/7),label='Step '+(index+1)+' of 7 · '+pct+'% complete';if(progress.textContent!==label)progress.textContent=label;progress.hidden=false;}
     }
     const special=setupReady&&!completedProject(state.project)&&(!state.project||state.stage===0.1||state.stage===0.25||setupError);
     const existing=main.querySelector('#special-resume-card');
@@ -1016,7 +1009,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-preview-confirm');
+  await import('./portal.js?v=20261208-approval-only');
   attachPortalSummary();attachResumeDashboard();if(directApproval&&setupReady&&!setupError){location.hash='website';resumeOnboarding();}
 }
 
