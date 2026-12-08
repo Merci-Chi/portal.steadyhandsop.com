@@ -152,7 +152,7 @@ async function otherSignIn(kind){
   if(demo){message('Preview only. Google and email links are available in live mode.',true);return;}
   busy=true;
   try{
-    if(kind==='google'){const {error}=await api.auth.signInWithOAuth({provider:'google',options:{redirectTo:authReturnUrl().href}});if(error)throw error;}
+    if(kind==='google'){const {error}=await api.auth.signInWithOAuth({provider:'google',options:{redirectTo:authReturnUrl().href,queryParams:{prompt:'select_account'}}});if(error)throw error;}
     else{const email=$('#email');if(!email.reportValidity())return;const {error}=await api.auth.signInWithOtp({email:email.value.trim(),options:{emailRedirectTo:authReturnUrl().href,shouldCreateUser:false}});if(error)throw error;message('Check your inbox for your one-time login link.',true);}
   }catch(e){message(e.message);}finally{busy=false;}
 }
