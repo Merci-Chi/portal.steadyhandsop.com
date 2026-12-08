@@ -5,7 +5,7 @@ const msg=(m,error=false)=>{const el=$('#message');el.textContent=m;el.className
 const query=new URLSearchParams(location.search);
 const target=new URL('/index.html',PORTAL_URL);
 for(const key of ['invite','preview','preview_code','sitekey','project','sale','square_checkout','square_connect'])if(query.has(key))target.searchParams.set(key,query.get(key));
-const pageHash=/^#(?:overview|website|emails|admin|requests|billing|referrals|support|settings)$/.test(location.hash)?location.hash:'';
+const pageHash=/^#(?:overview|website|emails|admin|requests|billing|integrations|referrals|support|settings)$/.test(location.hash)?location.hash:'';
 const enter=()=>location.replace(target.href+pageHash);
 let mode='signin',pendingSignup=null,otpEmail=null;
 const email=$('#email');

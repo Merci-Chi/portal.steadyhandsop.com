@@ -1000,7 +1000,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-resume-dashboard');
+  await import('./portal.js?v=20261208-integrations');
   attachPortalSummary();attachResumeDashboard();
 }
 
