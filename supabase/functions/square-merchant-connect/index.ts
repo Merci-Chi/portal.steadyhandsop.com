@@ -53,10 +53,10 @@ Deno.serve(async req=>{
     if(!body||typeof body.projectId!=="string"||!uuid.test(body.projectId))return json(400,{message:"Invalid website project."});
     const project=body.projectId;
     if(!await owns(db,project,user.id))return json(404,{message:"Website project not found."});
-    const {data:connection,error}=await db.from(connections).select("merchant_id,expires_at,user_id").eq("project_id",project).maybeSingle();
+    const {data:connection,error}=await db.from(connections).select("merchant_id,expires_at,user_id,connected_at").eq("project_id",project).maybeSingle();
     if(error)throw Error("database");
     if(connection&&connection.user_id!==user.id)return json(403,{message:"Contact support about ownership of this connection."});
-    if(body.action==="status")return json(200,{connected:!!connection,merchantId:connection?.merchant_id||null,expired:connection?Date.parse(connection.expires_at)<=Date.now():false,environment:"sandbox",paymentsEnabled:false});
+    if(body.action==="status"){let merchantName=null;const expired=connection?Date.parse(connection.expires_at)<=Date.now():false;if(connection&&!expired){try{const stored=await db.from(connections).select("encrypted_tokens").eq("project_id",project).eq("user_id",user.id).single();if(!stored.error){const token=await decrypt(stored.data.encrypted_tokens,project);const res=await fetch(SQUARE+"/v2/merchants/"+encodeURIComponent(connection.merchant_id),{headers:{Authorization:"Bearer "+token.access_token},signal:AbortSignal.timeout(5000)});if(res.ok){const profile=await res.json();merchantName=profile.merchant?.business_name||null;}}}catch{/* Profile lookup is optional; stored connection is still available. */}}return json(200,{connected:!!connection,merchantId:connection?.merchant_id||null,merchantName,connectedAt:connection?.connected_at||null,expiresAt:connection?.expires_at||null,expired,environment:"sandbox",paymentsEnabled:false});}
     const cfg=config();
     if(body.action==="start"){
       if(connection)return json(409,{message:"Disconnect the current sandbox account first."});
