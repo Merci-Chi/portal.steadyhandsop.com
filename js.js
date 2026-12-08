@@ -123,7 +123,7 @@ function renderAccount(){
   $('#account-welcome').innerHTML=title('STEADY HANDS CLIENT PORTAL',signup?'Welcome. Let’s get started.':'Welcome back.','Sign in to your portal. If a preview was sent to you, it will be ready in the next popup.');
   $('#stage').innerHTML=
     `<div class="tabs" role="group" aria-label="Choose sign up or log in"><button type="button" id="tab-signup" aria-pressed="${signup}" class="${signup?'selected':''}">Sign up</button><button type="button" id="tab-login" aria-pressed="${!signup}" class="${!signup?'selected':''}">Log in</button></div><form id="account-form">`+
-    (signup?'<label class="field"><span>Your name</span><input id="auth-name" autocomplete="name" maxlength="100" placeholder="First and last name" required></label><label class="field"><span>Business name</span><input id="auth-business" autocomplete="organization" maxlength="100" placeholder="Your business name" required></label>':'')+
+    (signup?'<label class="field"><span>Your name</span><input id="auth-name" autocomplete="name" maxlength="100" placeholder="Your name (optional)"></label><label class="field"><span>Business name</span><input id="auth-business" autocomplete="organization" maxlength="100" placeholder="Your business name (optional)"></label>':'')+
     `<label class="field"><span>Email address</span><input id="email" type="email" autocomplete="email" placeholder="you@yourbusiness.com" required></label><label class="field"><span>Password</span><div class="password-wrap"><input id="password" type="password" autocomplete="${signup?'new-password':'current-password'}" minlength="8" placeholder="At least 8 characters" required><button type="button" id="toggle-password" aria-label="Show password">Show</button></div></label><label class="check-label"><input id="auth-consent" type="checkbox" required><span>I have read and accept the <button class="text-button" id="read-terms" type="button">Terms &amp; Website Agreement</button>.</span></label><p id="message" class="message" role="status"></p><button id="auth-submit" class="primary" type="submit" disabled>${signup?'Create account':'Log in'} <span aria-hidden="true">→</span></button></form>`+
     (!signup?'<button type="button" id="forgot-password" class="text-button forgot">Forgot your password?</button>':'')+
     '<p class="button-note">Your preview, website setup, and regular portal — all in one place.</p>';
@@ -164,10 +164,10 @@ async function submitAccount(event){
     }
     const signup=authMode==='signup',email=$('#email').value.trim(),password=$('#password').value;
     const name=$('#auth-name')?.value.trim(),company=$('#auth-business')?.value.trim();
-    if(signup&&(!name||!company))throw new Error('Enter your name and business name.');
+    
     const redirect=authReturnUrl();
     for(const key of ['invite','preview','sitekey','project','sale'])if(entryContext[key])redirect.searchParams.set(key,entryContext[key]);
-    const result=signup?await api.auth.signUp({email,password,options:{emailRedirectTo:redirect.href,data:{full_name:name,portal_company_name:company,portal_terms_accepted_at:new Date().toISOString()}}}):await api.auth.signInWithPassword({email,password});
+    const result=signup?await api.auth.signUp({email,password,options:{emailRedirectTo:redirect.href,data:{full_name:name||'',portal_company_name:company||'',portal_terms_accepted_at:new Date().toISOString()}}}):await api.auth.signInWithPassword({email,password});
     const signupUser=result.data?.user;
     const existingSignup=signup&&!result.data?.session&&(
       ['user_already_exists','email_exists'].includes(result.error?.code)||
@@ -239,14 +239,16 @@ async function continueConfirmedSignup(){
   catch(error){awaitingSignupConfirmation=true;throw error;}
 }
 function renderProfile(){
-  $('#stage').innerHTML=title('A QUICK INTRODUCTION','What should we call you?','These details will be used in your client portal.')+`<form id="popup-profile-form"><label class="field"><span>Your name</span><input id="profile-name" autocomplete="name" value="${esc(state.profile?.full_name||state.user.user_metadata?.full_name||'')}" maxlength="100" required></label><label class="field"><span>Business name</span><input id="profile-business" autocomplete="organization" value="${esc(state.user.user_metadata?.portal_company_name||state.salesPreview?.site_title||'')}" maxlength="100" required></label><p id="message" class="message" role="status"></p><button type="submit" class="primary" id="profile-submit">Continue →</button></form>`;
-  $('#popup-profile-form').onsubmit=async e=>{
-    e.preventDefault();if(busy)return;
-    const name=$('#profile-name').value.trim(),business=$('#profile-business').value.trim();
-    if(!name||!business){message('Enter your name and business name.');return;}
-    busy=true;$('#profile-submit').disabled=true;
-    try{await saveProfileFields(name,business);await continueAfterProfile();}catch(err){message(err.message);}finally{busy=false;if($('#profile-submit'))$('#profile-submit').disabled=false;}
-  };
+  $('#stage').innerHTML=title('','Welcome to Steady Hands!','Personalize your account.')+`<form id="popup-profile-form"><label class="field"><span>Display name (optional)</span><input id="profile-name" autocomplete="name" value="${esc(state.profile?.full_name??state.user.user_metadata?.full_name??'')}" maxlength="120" placeholder="Your name"></label><label class="field"><span>Business name (optional)</span><input id="profile-business" autocomplete="organization" value="${esc(state.user.user_metadata?.portal_company_name||state.salesPreview?.site_title||state.preview?.site_title||'')}" maxlength="160" placeholder="Your business name"></label><p id="message" class="message" role="status"></p><div class="profile-setup-actions"><button type="submit" class="primary" id="profile-submit">Continue</button><button type="button" class="secondary" id="profile-skip">Skip</button></div></form>`;
+  async function finish(skip){
+    if(busy)return;busy=true;$('#profile-submit').disabled=true;$('#profile-skip').disabled=true;
+    try{const name=skip?String(state.profile?.full_name??state.user.user_metadata?.full_name??'').trim():$('#profile-name').value.trim();const business=skip?String(state.user.user_metadata?.portal_company_name||'').trim():$('#profile-business').value.trim();
+      await saveProfileFields(name,business);await continueAfterProfile();
+      if(portalReleased)window.dispatchEvent(new CustomEvent('steadyhands:profile-updated',{detail:{name,business}}));
+    }catch(err){message(err.message);}finally{busy=false;if($('#profile-submit'))$('#profile-submit').disabled=false;if($('#profile-skip'))$('#profile-skip').disabled=false;}
+  }
+  $('#popup-profile-form').onsubmit=e=>{e.preventDefault();finish(false)};
+  $('#profile-skip').onclick=()=>finish(true);
 }
 function renderSalesChoice(){
   $('#stage').innerHTML=title('YOUR WEBSITE PREVIEWS','Which website are we finishing?','These previews are linked to your signed-in account.')+`<div class="sales-preview-options">${state.salesChoices.map((p,i)=>`<button class="sales-preview-option" type="button" data-sales-choice="${i}"><span>${esc(p.site_title)}</span><span aria-hidden="true">→</span></button>`).join('')}</div><p id="message" class="message" role="status"></p>`;
@@ -767,17 +769,17 @@ function releasePortal(close=true){
 }
 async function saveProfileFields(name,business){
   await checked(api.from('portal_profiles').upsert({user_id:state.user.id,full_name:name,updated_at:new Date().toISOString()},{onConflict:'user_id'}));
-  const {data,error}=await api.auth.updateUser({data:{full_name:name,portal_company_name:business}});if(error)throw error;
+  const {data,error}=await api.auth.updateUser({data:{full_name:name,portal_company_name:business,portal_profile_setup_done:true}});if(error)throw error;
   state.user=data.user;state.profile={...(state.profile||{}),full_name:name};
 }
 async function continueProfileOrCheckout(){
   state.profile=await checked(api.from('portal_profiles').select('full_name,phone').eq('user_id',state.user.id).maybeSingle())||{};
-  const name=state.profile.full_name||state.user.user_metadata?.full_name;
-  const business=state.user.user_metadata?.portal_company_name||state.salesPreview?.site_title;
-  if(directApproval&&state.hasCheckout){await continueAfterProfile();return;}
-  if(!name?.trim()||!business?.trim()){state.stage=0.1;presentSetup();return;}
-  if(!state.profile.full_name?.trim()||!state.user.user_metadata?.portal_company_name?.trim())await saveProfileFields(name.trim(),business.trim());
-  await continueAfterProfile();
+  const meta=state.user.user_metadata||{};
+  if(meta.portal_profile_setup_done===true){await continueAfterProfile();return;}
+  const name=String(state.profile.full_name??meta.full_name??'').trim(),business=String(meta.portal_company_name||'').trim();
+  if(name&&business){await saveProfileFields(name,business);await continueAfterProfile();return;}
+  if(!business&&state.hasCheckout){try{if(entryContext.sitekey&&!state.salesPreview)state.preview=await resolveSiteKeyPreview(entryContext.sitekey);else if(entryContext.preview&&!state.salesPreview)await loadPreview();}catch{}}
+  state.stage=0.1;presentSetup();
 }
 async function salesPreviews(required=false){
   const {data,error}=await api.rpc('sh_my_portal_invited_previews');
@@ -1012,8 +1014,8 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-wrapper');
-  attachPortalSummary();attachResumeDashboard();if(directApproval&&setupReady&&!setupError){location.hash='website';resumeOnboarding();}
+  await import('./portal.js?v=20261208-optional-profile');
+  attachPortalSummary();attachResumeDashboard();if(setupReady&&!setupError&&(directApproval||state.stage===0.1)){if(directApproval)location.hash='website';resumeOnboarding();}
 }
 
 // Embedded agreement and logo follow; no extra local files are required.

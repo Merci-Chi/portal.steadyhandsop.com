@@ -42,3 +42,5 @@
 #steady-checkout.approval-only .checkout-footer{display:none}#steady-checkout.approval-only .checkout{padding-top:22px}#steady-checkout.approval-only .preview-help{margin-bottom:0}
 
 #steady-checkout.approval-only .checkout{padding-top:12px}#steady-checkout.approval-only #stage{margin-top:0;padding-top:0}#steady-checkout.approval-only #stage-title{margin-top:0}
+
+#steady-checkout .profile-setup-actions{display:grid;gap:9px;margin-top:16px}#steady-checkout .profile-setup-actions button{width:100%;margin:0}
