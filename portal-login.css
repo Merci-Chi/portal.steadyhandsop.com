@@ -132,3 +132,5 @@ body{background:#edf4fd}
 .required-star{color:#c33b42;font-weight:800;margin-left:2px;display:inline}
 
 .login-help-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px}.login-help-row #forgot,.login-help-row .outreach-forgot{margin:0;font-size:12px;padding:4px 0}.otp-panel{margin-top:12px;padding:12px;border:1px solid #dbe6f4;border-radius:11px;background:#f8faff}.otp-panel label{display:block;font-size:12px;font-weight:800;margin-bottom:6px}.otp-panel #verify-code{margin-top:10px;min-height:40px}.otp-panel #cancel-code{display:block;margin:5px auto 0}
+
+.preview-entry-note{padding:14px 16px;margin:0 0 18px;border:1px solid #dce5ef;border-radius:12px;background:#f6f9fc;color:#173459}.preview-entry-note[hidden]{display:none!important}.preview-entry-note p{font-size:13px;line-height:1.5;margin:5px 0 0}.preview-entry-note strong{font-size:15px}

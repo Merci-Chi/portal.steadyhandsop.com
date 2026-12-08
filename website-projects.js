@@ -107,6 +107,7 @@ function unfinished(p){if(p.details?.__archived||!['draft','awaiting_payment'].i
 function resumeAction(p){
  const id=esc(p.id),s=projectCompletion.get(p.id)||{};
  if(guidedPending(p))return {next:'Continue your saved website setup',attr:'data-guided-resume="'+id+'"'};
+ if(p.details?.__checkout_source==='preview-approval'&&!p.details?.__design_approved_at)return {next:'Review and approve your website preview',attr:'data-guided-resume="'+id+'"'};
  if(p.status==='draft'&&!p.details?.__design_approved_at&&!p.preview_code)return {next:'Continue your website questionnaire',attr:'data-project-edit="'+id+'"'};
  if(!p.details?.__design_approved_at)return {next:'Review your website preview',attr:'data-project-approve="'+id+'"'};
  if(!s.agreementSigned)return {next:'Review and sign your agreement',attr:'data-project-purchase-step="agreement" data-project-id="'+id+'"'};

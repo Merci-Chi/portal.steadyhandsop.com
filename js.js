@@ -66,6 +66,7 @@ let busy = false, verifying = false, poll = null, clock = null, initEpoch = 0;
 let signatureData = '', lastAuthNotice = returnedFromPasswordReset?'Password updated. Log in with your new password.':'';
 let awaitingSignupConfirmation = false;
 const entryContext = readEntryContext();
+let directApproval=new URL(location.href).searchParams.get('approve')==='1'||['sitekey','preview','preview_code','invite'].some(k=>new URL(location.href).searchParams.has(k))&&!new URL(location.href).searchParams.has('square_checkout');
 const plans = {development:'website-development',standard:'standard-monthly',business:'backend-monthly'};
 const icons = {
   code:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-14-2 18"/></svg>',
@@ -145,7 +146,7 @@ function renderAccount(){
   if(lastAuthNotice)message(lastAuthNotice,true);
 }
 function authReturnUrl(){
-  const url=new URL(location.href);url.search='';url.hash='';for(const key of ['invite','preview','sitekey','project','sale'])if(entryContext[key])url.searchParams.set(key,entryContext[key]);return url;
+  const url=new URL(location.href);url.search='';url.hash='';for(const key of ['invite','preview','sitekey','project','sale'])if(entryContext[key])url.searchParams.set(key,entryContext[key]);if(directApproval)url.searchParams.set('approve','1');return url;
 }
 async function otherSignIn(kind){
   if(busy)return;if(!$('#auth-consent').checked){message('Accept the terms before continuing.');$('#auth-consent').focus();return;}
@@ -403,14 +404,14 @@ async function loadPreview(){
     if(!claim.error)found=await find();
   }
   if(!found){state.preview=null;throw new Error('This preview is not available to your account. Please check your link or contact Kiara.');}
-  state.preview={site_key:normalized,site_title:String(found.site_title||state.project.display_name).slice(0,160),preview_url:safePreviewUrl(found.preview_url)};
-  state.previewApproved=!!state.project.details?.__design_approved_at && String(saved?.site_key).toUpperCase()===normalized && safePreviewUrl(saved?.preview_url)===state.preview.preview_url;
+  state.preview={site_key:normalized,site_title:String(found.site_title||state.project?.display_name||'Your website preview').slice(0,160),preview_url:safePreviewUrl(found.preview_url)};
+  state.previewApproved=!!state.project?.details?.__design_approved_at && String(saved?.site_key).toUpperCase()===normalized && safePreviewUrl(saved?.preview_url)===state.preview.preview_url;
   return state.preview;
 }
 function renderPreview(){
   const preview=state.preview;
   $('#stage').innerHTML=title('YOUR WEBSITE PREVIEW','A first look at your website.','Review your site below. Approve the preview so Kiara can finish it with your final details.')+
-    (preview?`<div class="website-preview"><div class="preview-toolbar"><span class="browser-dots" aria-hidden="true">● ● ●</span><strong>${esc(preview.site_title)}</strong><span class="preview-status">PREVIEW</span></div><div class="preview-viewport"><iframe id="site-preview" title="Website preview for ${esc(preview.site_title)}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" loading="eager"></iframe></div><div class="preview-caption"><span>Preview created by <strong>Kiara</strong></span>${!demo?`<a href="${esc(preview.preview_url)}" target="_blank" rel="noopener noreferrer">Open full preview ↗</a>`:'<span>Example website</span>'}</div></div><p class="hint">If the embedded preview is unavailable, use “Open full preview” to review your website.</p><label class="check-label"><input id="approve-check" type="checkbox"><span>I have reviewed this preview and approve its design. I understand Kiara will finish the website after checkout.</span></label><p id="message" class="message" role="status"></p>${primary('Approve preview & continue','approve-preview',true)}<button type="button" class="text-button preview-help" data-contact-developer>Need changes first? Contact Kiara</button>`:
+    (preview?`<div class="website-preview"><div class="preview-toolbar"><span class="browser-dots" aria-hidden="true">● ● ●</span><strong>${esc(preview.site_title)}</strong><span class="preview-status">PREVIEW</span></div><div class="preview-viewport"><iframe id="site-preview" title="Website preview for ${esc(preview.site_title)}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer" loading="eager"></iframe></div><div class="preview-caption"><span>Preview created by <strong>Kiara</strong></span>${!demo?`<a href="${esc(preview.preview_url)}" target="_blank" rel="noopener noreferrer">Open full preview ↗</a>`:'<span>Example website</span>'}</div></div><p class="hint">If the embedded preview is unavailable, use “Open full preview” to review your website.</p><label class="check-label"><input id="approve-check" type="checkbox"><span>I have reviewed this preview and approve its design. I understand Kiara will finish the website after checkout.</span></label><p id="message" class="message" role="status"></p>${primary(directApproval?'Confirm design approval':'Approve preview & continue','approve-preview',true)}<button type="button" class="text-button preview-help" data-contact-developer>Need changes first? Contact Kiara</button>`:
     `<div class="notice"><strong>Let’s connect your preview.</strong><br>Use the checkout link sent from your website preview, or enter the preview code Kiara shared with you.</div><form id="preview-code-form"><label class="field"><span>Preview code</span><input id="preview-code" maxlength="100" autocapitalize="characters" placeholder="Your preview code" required></label><button class="secondary" id="load-preview" type="submit">Load my preview</button></form><p id="message" class="message" role="status"></p><button type="button" class="text-button preview-help" data-contact-developer>Contact Kiara for your preview link</button>`);
   if(preview){
     const frame=$('#site-preview');
@@ -436,14 +437,23 @@ async function approvePreview(){
       state.project=await checked(api.from('portal_website_projects').select('*').eq('id',state.project.id).eq('user_id',state.user.id).single());
       await loadPreview();if(!state.preview)throw new Error('Your linked preview could not be verified.');
     }
-    const details={...(state.project.details||{}),__design_source:'preview',__design_approved_at:new Date().toISOString(),__approved_preview:{...state.preview},__checkout_developer:{name:CONFIG.developerName,email:CONFIG.supportEmail},...(state.preview.kind==='sitekey'?{__checkout_sitekey:state.preview.site_key}:{})};
+    const details={...(state.project.details||{}),__design_source:'preview',__design_approved_at:new Date().toISOString(),__approved_preview:{...state.preview},...(directApproval?{__checkout_source:'preview-approval'}:{}),__checkout_developer:{name:CONFIG.developerName,email:CONFIG.supportEmail},...(state.preview.kind==='sitekey'?{__checkout_sitekey:state.preview.site_key}:{})};
     if(!demo)state.project=await checked(api.from('portal_website_projects').update({preview_code:state.preview.site_key,details,...(state.project.status==='draft'?{status:'awaiting_payment',submitted_at:new Date().toISOString()}:{})}).eq('id',state.project.id).eq('user_id',state.user.id).select().single());
     else state.project.details=details;
     state.previewApproved=true;if(!demo)rememberProject();
+    if(!demo&&directApproval){finishDirectApproval();return;}
     chooseStage();render(true);
     
   }catch(e){message(e.message||'Your approval could not be saved. Please try again.');}
-  finally{busy=false;if(button.isConnected){button.disabled=!$('#approve-check')?.checked;button.textContent='Approve preview & continue';}}
+  finally{busy=false;if(button.isConnected){button.disabled=!$('#approve-check')?.checked;button.textContent=directApproval?'Confirm design approval':'Approve preview & continue';}}
+}
+function finishDirectApproval(){
+  directApproval=false;setupReady=false;setupError='';state.hasCheckout=false;
+  for(const k of Object.keys(entryContext))delete entryContext[k];
+  storage.remove('steadyhands.checkout.entry',true);
+  const url=new URL(location.href);for(const k of ['approve','invite','sitekey','preview','preview_code','project','sale'])url.searchParams.delete(k);url.hash='website';history.replaceState(history.state,'',url);
+  releasePortal();window.dispatchEvent(new HashChangeEvent('hashchange'));window.dispatchEvent(new CustomEvent('steadyhands:setup-closed'));
+  const notice=document.createElement('div');notice.className='merchant-return-notice';notice.setAttribute('role','status');notice.textContent='Design approved. Your agreement and separate payments are available in My Websites.';document.body.append(notice);setTimeout(()=>notice.remove(),10000);
 }
 async function assertPreviewApproval(){
   if(!state.project||!state.preview||!state.previewApproved)throw new Error('Approve your website preview before continuing.');
@@ -765,6 +775,7 @@ async function continueProfileOrCheckout(){
   state.profile=await checked(api.from('portal_profiles').select('full_name,phone').eq('user_id',state.user.id).maybeSingle())||{};
   const name=state.profile.full_name||state.user.user_metadata?.full_name;
   const business=state.user.user_metadata?.portal_company_name||state.salesPreview?.site_title;
+  if(directApproval&&state.hasCheckout){await continueAfterProfile();return;}
   if(!name?.trim()||!business?.trim()){state.stage=0.1;presentSetup();return;}
   if(!state.profile.full_name?.trim()||!state.user.user_metadata?.portal_company_name?.trim())await saveProfileFields(name.trim(),business.trim());
   await continueAfterProfile();
@@ -843,15 +854,16 @@ async function continueAfterProfile(){
     releasePortal();return;
   }
   if(entryContext.sitekey&&!state.salesPreview)state.preview=await resolveSiteKeyPreview(entryContext.sitekey);
+  if(directApproval&&entryContext.preview&&!state.salesPreview&&!state.project)await loadPreview();
   await ensureProject(state.salesPreview?.site_title||state.preview?.site_title||state.user.user_metadata.portal_company_name||'My website');
   if(state.salesPreview)state.preview={site_key:state.salesPreview.site_key,site_title:state.salesPreview.site_title,preview_url:state.salesPreview.preview_url};
-  await loadPreview();state.agreement=await loadAgreement();
+  await loadPreview();if(directApproval&&state.previewApproved){finishDirectApproval();return;}if(directApproval){state.stage=0.5;presentSetup();return;}state.agreement=await loadAgreement();
   if(state.agreement)await hydratePayments();
   chooseStage();presentSetup();
 }
 async function ensureProject(name){
   if(state.project){rememberProject();return;}
-  const details={business_name:name,hosting_plan:'standard',__checkout_source:'portal-popup',__checkout_entry_preview:entryContext.preview||null,...(entryContext.sitekey?{__checkout_sitekey:entryContext.sitekey}:{}),pages:[],features:[],...(state.salesPreview?{__sales_sale_id:state.salesPreview.sale_id}:{})};
+  const details={business_name:name,hosting_plan:'standard',__checkout_source:directApproval?'preview-approval':'portal-popup',__checkout_entry_preview:entryContext.preview||null,...(entryContext.sitekey?{__checkout_sitekey:entryContext.sitekey}:{}),pages:[],features:[],...(state.salesPreview?{__sales_sale_id:state.salesPreview.sale_id}:{})};
   // Create the same draft as the regular portal. Approval below submits it for payment.
   state.project=await checked(api.from('portal_website_projects').insert({user_id:state.user.id,display_name:name,status:'draft',details}).select().single());
   ownedProjects.unshift(state.project);rememberProject();
@@ -950,9 +962,10 @@ async function resumeGuidedProject(projectId){
     await verifiedUser();
     const user=state.user;
     if(projectId){
+      directApproval=false;
       const selected=await checked(api.from('portal_website_projects').select('*').eq('id',projectId).eq('user_id',user.id).single());
       if(!selected||selected.details?.__archived||completedProject(selected)||!['draft','awaiting_payment'].includes(selected.status))throw Error('This website setup is no longer pending.');
-      state=blank();state.user=user;
+      state=blank();state.user=user;directApproval=selected.details?.__checkout_source==='preview-approval'&&!selected.details?.__design_approved_at;
       for(const key of Object.keys(entryContext))delete entryContext[key];
       entryContext.project=selected.id;
       const url=new URL(location.href);
@@ -1003,8 +1016,8 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261208-profile');
-  attachPortalSummary();attachResumeDashboard();
+  await import('./portal.js?v=20261208-preview-entry');
+  attachPortalSummary();attachResumeDashboard();if(directApproval&&setupReady&&!setupError){resumeOnboarding();}
 }
 
 // Embedded agreement and logo follow; no extra local files are required.
