@@ -1,0 +1,16 @@
+# Payment-triggered website assignment — deployment integration required
+
+The portal continues to allow multiple customers to view, save, approve and sign for the same preview. No customer-facing ownership badges. The database has a separate internal assignment registry, with no row meaning unassigned. A reservation is not an assignment.
+
+**Do not deploy the historical viewyoursite Square function over the current live portal function.** Its contract is older and lacks project-specific payment binding. The current deployed source must be obtained from Supabase before integration.
+
+## Required integration into current square-subscriptions
+
+1. Authenticate and validate project ownership, signed agreement, canonical preview identity against trusted catalog, and server-calculated plan/price. Resolve website_payment_key(projectId). Normalize aliases independently, including sales invitations and legacy preview URLs. Unsupported preview identities must be reviewed, not silently treated as unrelated projects.
+2. Before creating any payable Square link, call service-role RPC reserve_website_payment(p_project_id, p_user_id, p_verified_key). If unavailable, respond with a neutral checkout-unavailable/contact-support message, never reveal owner info. Persist the canonical key with the server-owned checkout record. Use request idempotency and prevent duplicate payable links per purpose. The other payment purpose for the same assigned project remains available.
+3. On server-side verification AND authenticated Square webhook/reconciliation, confirm a positive actual completed payment tied to the stored order, amount, currency, project and user. For hosting also reconcile the subscription. Call assign_website_after_payment with stored identity and checkout ID. Treat conflict/missing reservation as a payment exception needing reconciliation, not a successful activation. Ideally perform the assignment and payment status write in the same database transaction. Do not assign on zero-dollar waivers, approval, signing, checkout opening, or client metadata.
+4. Keep reservations until every outstanding link has been revoked and checked for payment. No timer-only release: old Square links can remain payable. Reconcile old links before enabling the new flow. Reuse or revoke previous same-purpose links rather than permitting duplicate charges.
+5. Backfill existing verified payments with canonical identities after reviewing conflicts, before enabling new checkouts. Sandbox payments must not assign production sites. Use separate sandbox database or namespace. Existing assignments must survive cancellation, project deletion and account deletion; administrator transfers/releases require audited reconciliation and are not implemented by this migration.
+6. Test simultaneous checkout attempts from two accounts, either payment order, zero-dollar waiver, stale links, existing payments, and cross-project verification. No live charges until these checks pass.
+
+Migration: supabase/migrations/202612080006_website_payment_assignments.sql. It is not a standalone payment protection mechanism: the live function must call the RPCs. Admin-only table reads are available; an admin UI and transfer actions are not included.
