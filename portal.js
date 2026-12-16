@@ -1,3 +1,4 @@
+import {mountResources,unmountResources} from './business-resources.js?v=20261216-1';
 import {supabase} from './supabase-client.js';
 import {verifyCustomerCheckout} from './square-checkout.js?v=20261016-payment-order';
 import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261208-wrapper';
@@ -10,7 +11,7 @@ let projectManager=null,pendingApprovedProject=null;
 let approvedPreviewKeys=new Set();
 const publicPreviewCodes={'SHS-GHWH26M9R7Q2':{site_title:'Greenhouse Water Heaters',preview_url:'https://steadyhandsop.com/sites/preview.html?site=greenhousewaterheaters'}};
 const normalizePreviewCode=v=>String(v||'').trim().toUpperCase();
-const sections={overview:['Home','Your Steady Hands workspace'],website:['My Website','Website and domain details'],emails:['Business Emails','Email accounts and setup'],admin:['Admin Dashboard','Your private management dashboard'],requests:['Requests','Website changes and support'],billing:['Billing & Plans','Subscriptions and payments'],integrations:['Integrations','Connect services to your websites'],referrals:['Referrals & Rewards','Referral information'],support:['Help & Support','Contact Steady Hands'],settings:['Settings','Manage your profile']};
+const sections={overview:['Home','Your Steady Hands workspace'],website:['My Website','Website and domain details'],emails:['Business Emails','Email accounts and setup'],admin:['Admin Dashboard','Your private management dashboard'],requests:['Requests','Website changes and support'],billing:['Billing & Plans','Subscriptions and payments'],integrations:['Integrations','Connect services to your websites'],referrals:['Referrals & Rewards','Referral information'],resources:['Business Resources','Business documents and digital templates'],support:['Help & Support','Contact Steady Hands'],settings:['Settings','Manage your profile']};
 function currentPage(){return sections[location.hash.slice(1)]?location.hash.slice(1):'overview'}
 let shouldAnimateOverviewLoad=currentPage()==='overview';
 let loadSequenceTimers=[];
@@ -89,6 +90,7 @@ function homeDashboard(){
 function pageContent(p){
  const [title,subtitle]=sections[p],business=safe(current?.company_name||user.user_metadata?.portal_company_name||'Your Business');
  if(p==='overview')return homeDashboard();
+ if(p==='resources')return '<div id="business-resources-root"></div>';
  if(p==='website')return pageHeader('My Websites','Your website projects, in one place.')+'<section class="home-section"><div class="home-section-title home-title-actions"><h2>Your Websites</h2><button class="primary" data-project-add>+ Add New Website</button></div>'+websiteProjectsMarkup()+'</section>';
  if(p==='integrations')return pageHeader(title,'Connect and manage third-party services for your websites.')+integrationsMarkup();
  if(p==='requests')return pageHeader(title,'Track your requests and stay up to date.')+
@@ -112,7 +114,7 @@ function pageContent(p){
  return pageHeader(title,subtitle);
 }
 function refreshPortalIcons(){window.lucide?.createIcons?.()}
-function render(){const p=currentPage();$('#main').innerHTML=pageContent(p);$('#main').scrollTop=0;document.querySelectorAll('[data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===p));if(p==='settings')$('#profile').addEventListener('submit',saveProfile);refreshPortalIcons();closeSidebar();if(p==='overview'&&shouldAnimateOverviewLoad){requestAnimationFrame(startOverviewRevealSequence)}else if(p!=='overview'){shouldAnimateOverviewLoad=false;removeShellLoaders();clearLoadSequence()}}
+function render(){const p=currentPage();unmountResources();$('#main').innerHTML=pageContent(p);if(p==='resources')mountResources($('#business-resources-root'),{user,profile,company:current});$('#main').scrollTop=0;document.querySelectorAll('[data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===p));if(p==='settings')$('#profile').addEventListener('submit',saveProfile);refreshPortalIcons();closeSidebar();if(p==='overview'&&shouldAnimateOverviewLoad){requestAnimationFrame(startOverviewRevealSequence)}else if(p!=='overview'){shouldAnimateOverviewLoad=false;removeShellLoaders();clearLoadSequence()}}
 function setRequestType(value){const label=requestTypes[value];if(!label)return;const input=$('#type');if(!input)return;input.value=value;$('#request-type-value').textContent=label;document.querySelectorAll('[data-type-option]').forEach(el=>el.setAttribute('aria-selected',String(el.dataset.typeOption===value)))}
 function setupRequestDropdown(){requestDropdownAbort.abort();requestDropdownAbort=new AbortController();const root=$('#request-dropdown'),trigger=$('#request-type-trigger'),options=$('#request-type-options');if(!root)return;const close=()=>{options.hidden=true;trigger.setAttribute('aria-expanded','false');root.classList.remove('is-open')};trigger.addEventListener('click',()=>{const opening=options.hidden;options.hidden=!opening;trigger.setAttribute('aria-expanded',String(opening));root.classList.toggle('is-open',opening);if(opening)options.querySelector('[aria-selected="true"]')?.focus()});options.addEventListener('click',e=>{const choice=e.target.closest('[data-type-option]');if(!choice)return;setRequestType(choice.dataset.typeOption);close();trigger.focus()});options.addEventListener('keydown',e=>{const buttons=[...options.querySelectorAll('[data-type-option]')],i=buttons.indexOf(document.activeElement);if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();buttons[(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus()}if(e.key==='Escape'){close();trigger.focus()}if(e.key==='Tab')close()});document.addEventListener('click',e=>{if(!root.contains(e.target))close()},{signal:requestDropdownAbort.signal})}
 let requestDropdownAbort=new AbortController();
