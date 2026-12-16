@@ -1,4 +1,4 @@
-import {mountResources,unmountResources} from './business-resources.js?v=20261216-fresh-checkout';
+import {mountResources,unmountResources} from './business-resources.js?v=20261216-storefront';
 import {supabase} from './supabase-client.js';
 import {verifyCustomerCheckout} from './square-checkout.js?v=20261016-payment-order';
 import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261208-wrapper';
@@ -12,7 +12,7 @@ let approvedPreviewKeys=new Set();
 const publicPreviewCodes={'SHS-GHWH26M9R7Q2':{site_title:'Greenhouse Water Heaters',preview_url:'https://steadyhandsop.com/sites/preview.html?site=greenhousewaterheaters'}};
 const normalizePreviewCode=v=>String(v||'').trim().toUpperCase();
 const sections={overview:['Home','Your Steady Hands workspace'],website:['My Website','Website and domain details'],emails:['Business Emails','Email accounts and setup'],admin:['Admin Dashboard','Your private management dashboard'],requests:['Requests','Website changes and support'],billing:['Billing & Plans','Subscriptions and payments'],integrations:['Integrations','Connect services to your websites'],referrals:['Referrals & Rewards','Referral information'],resources:['Business Resources','Business documents and digital templates'],support:['Help & Support','Contact Steady Hands'],settings:['Settings','Manage your profile']};
-function currentPage(){const page=location.hash.slice(1);return sections[page]?page:(new URLSearchParams(location.search).has('resource_order')?'resources':'overview')}
+function currentPage(){const page=location.hash.slice(1),params=new URLSearchParams(location.search);return sections[page]?page:((params.has('resource_order')||params.has('resource_cart')||params.has('resource_view'))?'resources':'overview')}
 let shouldAnimateOverviewLoad=currentPage()==='overview';
 let loadSequenceTimers=[];
 function clearLoadSequence(){while(loadSequenceTimers.length)clearTimeout(loadSequenceTimers.pop())}
@@ -230,3 +230,4 @@ async function boot(){const {data:{session},error}=await supabase.auth.getSessio
 }
 window.addEventListener('steadyhands:setup-closed',e=>{const saved=e.detail?.project;if(!projectManager){if(saved)pendingApprovedProject=saved;return}projectManager.reload(saved).catch(()=>{})});
 supabase.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')location.replace('login.html')});showInitialOverviewSkeleton();boot();
+
