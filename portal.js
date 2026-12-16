@@ -12,7 +12,7 @@ let approvedPreviewKeys=new Set();
 const publicPreviewCodes={'SHS-GHWH26M9R7Q2':{site_title:'Greenhouse Water Heaters',preview_url:'https://steadyhandsop.com/sites/preview.html?site=greenhousewaterheaters'}};
 const normalizePreviewCode=v=>String(v||'').trim().toUpperCase();
 const sections={overview:['Home','Your Steady Hands workspace'],website:['My Website','Website and domain details'],emails:['Business Emails','Email accounts and setup'],admin:['Admin Dashboard','Your private management dashboard'],requests:['Requests','Website changes and support'],billing:['Billing & Plans','Subscriptions and payments'],integrations:['Integrations','Connect services to your websites'],referrals:['Referrals & Rewards','Referral information'],resources:['Business Resources','Business documents and digital templates'],support:['Help & Support','Contact Steady Hands'],settings:['Settings','Manage your profile']};
-function currentPage(){return sections[location.hash.slice(1)]?location.hash.slice(1):'overview'}
+function currentPage(){const page=location.hash.slice(1);return sections[page]?page:(new URLSearchParams(location.search).has('resource_order')?'resources':'overview')}
 let shouldAnimateOverviewLoad=currentPage()==='overview';
 let loadSequenceTimers=[];
 function clearLoadSequence(){while(loadSequenceTimers.length)clearTimeout(loadSequenceTimers.pop())}
