@@ -4,7 +4,7 @@ const $=s=>document.querySelector(s);
 const msg=(m,error=false)=>{const el=$('#message');el.textContent=m;el.className=error?'error':'success'};
 const query=new URLSearchParams(location.search);
 const target=new URL('/index.html',PORTAL_URL);
-for(const key of ['invite','preview','preview_code','sitekey','project','sale','square_checkout','square_connect','approve','resource_order'])if(query.has(key))target.searchParams.set(key,query.get(key));
+for(const key of ['invite','preview','preview_code','sitekey','project','sale','square_checkout','square_connect','approve','resource_order','resource_cart','resource_view'])if(query.has(key))target.searchParams.set(key,query.get(key));
 const pageHash=/^#(?:overview|website|emails|admin|requests|billing|integrations|referrals|resources|support|settings)$/.test(location.hash)?location.hash:'';
 const enter=()=>location.replace(target.href+pageHash);
 const previewEntry=['sitekey','preview','preview_code','invite'].some(k=>query.has(k));if(previewEntry)target.searchParams.set('approve','1');
@@ -77,3 +77,4 @@ $('#login-code').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDef
 $('#resend').onclick=async()=>{if(!pendingSignup||inFlight||$('#resend').disabled||email.value.trim()!==pendingSignup)return;const address=pendingSignup;busy(true);try{const {error}=await supabase.auth.resend({type:'signup',email:pendingSignup,options:{emailRedirectTo:target.href}});if(error)throw error;startCooldown(60,address);msg('Confirmation email requested. Check your inbox.')}catch(e){signupError(e,address)}finally{busy(false)}};
 if(previewEntry){$('#preview-entry-note').hidden=false;setMode('signup');if(query.has('sitekey'))supabase.rpc('get_site_by_key',{p_site_key:query.get('sitekey')}).then(({data,error})=>{const row=Array.isArray(data)?data[0]:data;if(!error&&row&&row.active!==false&&row.company_name)$('#preview-entry-name').textContent=row.company_name;}).catch(()=>{});}
 (async()=>{try{const {data,error}=await supabase.auth.getSession();if(error)throw error;if(data.session)enter()}catch(e){msg(e.message,true)}})();
+
