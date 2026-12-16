@@ -141,3 +141,10 @@ body{background:#edf4fd}
 .password-wrap button .eye-slash{display:none}
 .password-wrap button[aria-pressed="true"] .eye-slash{display:block}
 .password-wrap button:focus-visible{outline:2px solid #17498f;outline-offset:-3px;border-radius:8px}
+
+/* Password help belongs beside the saved-email preference. */
+.login-option-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.login-option-row #forgot{margin:0;padding:3px 0;font-size:13px;text-align:right;flex-shrink:0}
+.login-help-row #send-link,.login-help-row #magic{margin:0;padding:4px 0;text-align:left}
+.otp-instructions{font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.45}
+@media(max-width:400px){.login-option-row #forgot,.login-help-row #send-link,.login-help-row #magic{font-size:11px}.login-option-row{gap:6px}.login-help-row{gap:8px}}
