@@ -62,6 +62,41 @@ export function mountResources(root,{user,profile,company}){
   ready=![p,o,d,h].some(x=>x.error);loadError=[p,o,d,h].find(x=>x.error)?.error?.message||'';if(!p.error)products=p.data||[];if(!o.error)owned=o.data||[];if(!d.error)documents=d.data||[];if(!h.error)orders=h.data||[];admin=!!a.data;
   cart=cart.filter(id=>lookup(id)&&!isOwned(lookup(id))&&lookup(id).active!==false);persistCart();render();
  }
+ // Import only catalog IDs selected on the public website. The account's
+ // existing cart is authoritative; prices, discounts and eligibility still
+ // come from the signed-in checkout system. Never create an order here.
+ async function importStorefrontSelection(){
+  const url=new URL(location.href),raw=url.searchParams.get('resource_cart'),view=url.searchParams.get('resource_view');
+  if(raw===null&&view===null)return;
+  if(!ready){notify('Your storefront selection could not be loaded yet. Refresh this page to retry.',true);return;}
+  const ids=raw&&raw.length<=1600?[...new Set(raw.split(',').filter(id=>/^[a-z0-9-]{1,80}$/.test(id)))].slice(0,50):[];
+  const skipped=[],added=[];
+  for(const id of ids){
+   const p=products.find(item=>item.id===id&&item.active!==false);
+   if(!p){skipped.push('Unavailable product');continue}
+   if(isOwned(p)){skipped.push(p.name+' (already owned)');continue}
+   if(cart.includes(id))continue;
+   const remaining=included(p).filter(i=>!ownership(i));
+   if(cart.some(c=>c!==id&&included(lookup(c)).some(i=>remaining.includes(i)))){skipped.push(p.name+' (overlaps with your existing cart)');continue}
+   cart.push(id);added.push(p.name);
+  }
+  quote=null;persistCart();url.searchParams.delete('resource_cart');url.searchParams.delete('resource_view');
+  url.hash='resources';history.replaceState(history.state,'',url.href);
+  tab='browse';render();
+  if(raw!==null||view==='cart'){
+   await cartDialog();
+   if(!alive)return;
+   const content=$('.br-dialog-content');
+   if(content&&(added.length||skipped.length)){
+    const msg=document.createElement('div');msg.className='br-notice '+(skipped.length?'error':'success');
+    msg.textContent=(added.length?added.length+' storefront selection'+(added.length===1?'':'s')+' added to your account cart. ':'')+(skipped.length?'Not added: '+skipped.join('; ')+'.':'');
+    content.prepend(msg);
+   }
+  }else if(view==='custom'){
+   const field=$('[data-br-form="redeem"] input[name="code"]');
+   field?.scrollIntoView({block:'center'});field?.focus({preventScroll:true});
+  }
+ }
  function dialog(title,content){closeDialog();const d=document.createElement('dialog');d.className='br-dialog';d.innerHTML='<div class="br-dialog-head"><h2>'+safe(title)+'</h2>'+button('close','×','aria-label="Close"','br-close')+'</div><div class="br-dialog-content">'+content+'</div>';root.append(d);d.addEventListener('click',e=>{if(e.target===d)closeDialog()});d.showModal();iconsNow()}
  function details(id){let p=lookup(id);if(!p)return;dialog(p.name,preview(p,true)+'<p>'+safe(p.description)+'</p><p><b>'+money(p.price_cents)+'</b> · One-time purchase · Unlimited reuse</p>'+(p.kind==='bundle'?'<h3>Included templates</h3><ul>'+included(p).map(i=>'<li>'+safe(lookup(i)?.name||i)+(ownership(i)?' (Owned)':'')+'</li>').join('')+'</ul>':'<p>Edit supported fields using your business information, then save or download your design.</p>')+'<div class="br-actions">'+button(isOwned(p)?'open-owned':'add',isOwned(p)?'Open Template':'Add to Cart','data-id="'+safe(id)+'"')+button('custom-request','Request Customization','data-id="'+safe(id)+'"','br-secondary')+'</div>')}
  function add(id){let p=lookup(id);if(!p||isOwned(p))return;let itemIds=included(p).filter(i=>!ownership(i));if(cart.some(c=>c!==id&&included(lookup(c)).some(i=>itemIds.includes(i)))){return notify('Remove overlapping products from your cart before adding this bundle.',true)}if(!cart.includes(id))cart.push(id);quote=null;persistCart();closeDialog();render();notify(p.name+' added to your cart.')}
@@ -116,6 +151,7 @@ export function mountResources(root,{user,profile,company}){
   if(type==='custom'){let recipient=String(f.get('recipient')).trim();if(!uuid(recipient))throw Error('Enter a valid customer UUID.');const code='SH-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase(),preview=await readFile(f.get('preview'),750000,true),file=await readFile(f.get('file'),2000000);const {error}=await supabase.from('resource_custom_templates').insert({recipient_id:recipient,name:String(f.get('name')),description:String(f.get('description')),kind:String(f.get('kind')),code,preview_data:preview,file_data:file,file_name:f.get('file')?.name||null,ready:f.has('ready')});if(error)throw error;dialog('Redemption Code Created','<p>Send this code to the assigned customer.</p><code class="br-code">'+safe(code)+'</code><p>Only this customer can redeem it.</p>');return}
   if(type==='discount-admin'){let typ=String(f.get('type')),amt=Number(f.get('amount'));if(typ==='percent'&&amt>100)throw Error('Maximum discount is 100%.');let {error}=await supabase.from('resource_discounts').upsert({code:String(f.get('code')).trim().toUpperCase(),type:typ,amount:Math.round(amt*100),active:true,expires_at:f.get('expires')?new Date(String(f.get('expires'))+'T23:59:59').toISOString():null});if(error)throw error;closeDialog();notify('Discount saved.');return}
  }catch(err){let el=document.createElement('p');el.className='br-notice error';el.textContent=errorText(err);form.querySelector('.br-notice')?.remove();form.append(el)}finally{if(b)b.disabled=false}},{signal});
- render();load().then(()=>{const id=new URLSearchParams(location.search).get('resource_order');if(alive&&uuid(id)){tab='library';render();verify(id)}}).catch(e=>{loadError=errorText(e);render()});
+ render();load().then(async()=>{if(!alive)return;const id=new URLSearchParams(location.search).get('resource_order');if(uuid(id)){tab='library';render();await verify(id)}else await importStorefrontSelection()}).catch(e=>{if(alive){loadError=errorText(e);render()}});
  teardown=()=>{alive=false;controller.abort();editorClose?.();closeDialog()};
 }
+
