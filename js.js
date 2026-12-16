@@ -1014,7 +1014,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261216-business-resources');
+  await import('./portal.js?v=20261216-fresh-checkout');
   attachPortalSummary();attachResumeDashboard();if(setupReady&&!setupError&&(directApproval||state.stage===0.1)){if(directApproval)location.hash='website';resumeOnboarding();}
 }
 
