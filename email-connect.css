@@ -15,3 +15,18 @@
 .email-dialog .merchant-dialog-inner{display:grid;gap:12px}.email-dialog .merchant-dialog-inner p{font-size:13px;line-height:1.5}
 .email-form{display:grid;gap:10px}.email-form label{display:grid;gap:5px;font-size:12px;font-weight:700}.email-form .email-fields{display:grid;grid-template-columns:2fr 1fr;gap:10px}.email-dialog .email-actions{display:grid;gap:8px}.email-dialog .email-actions button{width:100%}
 @media(max-width:600px){.email-provider-grid{grid-template-columns:1fr}.email-project-select{align-items:stretch;flex-direction:column}.email-project-select select{max-width:none;width:100%}}
+
+.merchant-dialog .integration-review{font-size:14px;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+.integration-review>strong{display:block;color:#13578d;font-size:13px}
+.integration-review h3{font-size:17px;margin:10px 0 6px}
+.integration-review ul{padding-left:19px;margin:6px 0}
+.integration-review li+li{margin-top:5px}
+.integration-review p{padding:12px;background:#eef6ff;border-radius:10px;margin:12px 0}
+.review-documents{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:4px}
+.review-documents a{color:#085bb0;font-weight:650;text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.integration-review small{color:#50627b}
+.merchant-dialog .integration-review label{display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin:12px 0;font-size:13px;font-weight:500}
+.merchant-dialog .integration-review input[type=checkbox]{flex:0 0 18px;height:18px;width:18px;margin:1px 0 0;accent-color:#105db1;appearance:auto}
+.merchant-dialog button.primary:disabled{opacity:.55;cursor:not-allowed}
+.merchant-dialog .merchant-dialog-inner,.merchant-dialog .email-actions,.merchant-dialog .email-form,.merchant-dialog .email-form label{min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){.merchant-dialog .merchant-dialog-inner{padding:16px}.merchant-dialog .email-form .email-fields{grid-template-columns:1fr}}
