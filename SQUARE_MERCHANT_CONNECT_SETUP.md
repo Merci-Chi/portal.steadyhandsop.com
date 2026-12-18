@@ -1,32 +1,52 @@
-# Square merchant connect — sandbox only
+# Square merchant connect — production
 
-This is a separate integration from existing Steady Hands invoice, development and hosting payments. It adds a website-specific connection UI in My Websites, and an OAuth backend scaffold. No customer payment API, checkout charging, or production authorization is enabled.
+This website-specific integration is separate from Steady Hands invoice, development and hosting payments. The portal requests the five scopes required to read the merchant profile and payments and create Square-hosted checkout links:
+
+- MERCHANT_PROFILE_READ
+- PAYMENTS_READ
+- PAYMENTS_WRITE
+- ORDERS_READ
+- ORDERS_WRITE
+
+The portal verifies actual scopes via Square's token-status API. This authorization does not itself enable customer-facing checkout: that requires a separately secured payment endpoint and authoritative website/merchant assignment.
 
 ## Setup in the portal Supabase project
 
 Project: glonbvrcudwuzjundrii (not the Vacation Destinations reservation project).
 
-1. Create a **separate** Square developer application (e.g. Steady Hands Merchant Connect) at https://developer.squareup.com/apps.
-2. Select Sandbox and configure the OAuth redirect URL exactly:
+1. Use the existing production Square merchant-connect application at https://developer.squareup.com/apps. Keep its existing live redirect URL:
    https://glonbvrcudwuzjundrii.supabase.co/functions/v1/square-merchant-connect
-3. Run supabase/migrations/202612080001_square_merchant_connect.sql in the portal project's SQL Editor. Verify portal_website_projects.id is UUID and owner is user_id before running. The migration uses RLS and restricts both token and state tables to service_role.
-4. Set these Edge Function secrets in the portal Supabase Dashboard (never GitHub or chat):
-   - MERCHANT_SQUARE_SANDBOX_APP_ID — sandbox Application ID.
-   - MERCHANT_SQUARE_SANDBOX_SECRET — sandbox OAuth application secret.
-   - MERCHANT_SQUARE_TOKEN_KEY — independent base64 encoded 32 random bytes (generate locally with openssl rand -base64 32).
-   Keep the encryption key secure and backed up; don't reuse billing secrets.
-5. Deploy the function from the repository with Supabase CLI:
+2. Preserve existing production connection records. For existing installations, ensure the state and lock columns in the following idempotent SQL are present:
+
+   ```sql
+   begin;
+   alter table public.portal_square_oauth_states
+     add column if not exists expected_merchant_id text,
+     add column if not exists expected_connected_at timestamptz;
+   alter table public.portal_square_merchant_connections
+     add column if not exists vd_refresh_lock_id uuid,
+     add column if not exists vd_refresh_lock_until timestamptz;
+   commit;
+   ```
+
+   For fresh installations, first install the original merchant-connect and production schema migrations. The token and state tables remain service-role only.
+3. Keep the existing Edge Function secrets (never paste values into GitHub or chat):
+   - MERCHANT_SQUARE_PRODUCTION_APP_ID
+   - MERCHANT_SQUARE_PRODUCTION_SECRET
+   - MERCHANT_SQUARE_TOKEN_KEY (existing 32-byte base64 encryption key; do not rotate for this change)
+   - VACATION_DESTINATIONS_FL_PROJECT_ID and VACATION_DESTINATIONS_FL_MERCHANT_ID (keep existing pinned routing values for that project).
+4. Deploy the updated function without gateway JWT verification (the OAuth callback is public; POST actions validate the user JWT and project ownership themselves):
+   ```sh
    supabase functions deploy square-merchant-connect --project-ref glonbvrcudwuzjundrii --no-verify-jwt
-   The callback must be publicly reachable; authenticated POST actions explicitly validate the Supabase user JWT and project ownership. Do not deploy other functions with this flag.
-6. In Square Developer Dashboard open a Sandbox test seller dashboard before attempting OAuth (Sandbox session requirement). Sign in to the portal as the owner of a website project, open My Websites > Manage integration > Connect Square. Complete authorization, check status, test disconnect, and test a second portal user cannot read or manage the first user's project. Confirm state replay, expiration, declined consent, and archived projects fail closed.
+   ```
+5. Existing sellers: Portal > Integrations > Square > Manage connection > Authorize checkout payments. Sign into the same merchant and approve all five permissions. Do not disconnect first. Check the connection for verified grants. New sellers approve all five permissions when first connecting.
+6. Verify an unrelated portal user cannot manage the project; a different merchant, declined consent, missing scope, expired/replayed state or concurrent connection change cannot overwrite the stored connection.
 
-## Deliberate limitations
+## Security and limitations
 
-This code is sandbox-only and has not been deployed or tested against real Square/Supabase. Each sandbox merchant can be associated with at most one project, because revocation applies to the application/merchant pair. The status is a stored authorization record, not proof that the token is still valid. Expired tokens require disconnect/reconnect; automated renewal, token validity checks and revocation webhooks are not implemented. A denied or interrupted authorization may require waiting ten minutes before retrying. No Square credentials or merchant tokens enter browser storage or the public repo. Tokens are encrypted with AES-GCM, with the project ID as associated data. The Square application must not be shared with existing billing.
-
-Before production: implement scheduled token refresh and revocation webhooks, safe merchant sharing if needed, seller location selection, server-owned site/project mapping, approved authoritative charges and idempotency, authenticated reservation verification, transaction records and reconciliation, and a separate customer-facing payment endpoint. Vacation Destinations uses its own Supabase project; establish authenticated server-to-server communication, not a public token lookup. Test all sandbox workflows and obtain merchant authorization before accepting live payments. Do not repurpose the existing square-subscriptions function.
+The existing merchant is pinned during reauthorization. Vacation Destinations FL retains its specific merchant pin. OAuth state is single-use and short-lived. Tokens are encrypted with AES-GCM using the project ID as associated data. The portal exposes scope names, never tokens. A status failure is not treated as granting permissions. No new app, webhook, or separate secret is required for adding scopes. Existing encrypted tokens are not migrated or deleted by the SQL. Do not repurpose square-subscriptions or expose merchant tokens to the website. For payment creation, keep amounts, site ownership, merchant/location, idempotency, reconciliation, and token refresh server-side.
 
 References:
 - https://developer.squareup.com/docs/oauth-api/overview
-- https://developer.squareup.com/docs/oauth-api/receive-and-manage-tokens
-- https://developer.squareup.com/docs/oauth-api/movetoprod
+- https://developer.squareup.com/reference/square/checkout-api/create-payment-link
+- https://developer.squareup.com/reference/square/oauth-api/retrieve-token-status
