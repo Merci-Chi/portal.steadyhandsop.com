@@ -1,4 +1,4 @@
-import {emailIntegrationsMarkup} from './email-connect.js?v=1';
+import {emailIntegrationsMarkup} from './email-connect.js?v=2';
 import {squareIntegrationMarkup} from './square-connect.js?v=20261208-profile';
 import {getCustomerCheckoutStatus} from './square-checkout.js?v=20261016-card-status-contact';
 import {getSitePreviews} from './site-preview-catalog.js?v=20261208-wrapper';

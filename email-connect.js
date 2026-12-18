@@ -4,16 +4,16 @@ import {SUPABASE_URL,SUPABASE_KEY} from './config.js';
 const endpoint=SUPABASE_URL+'/functions/v1/email-account-connect';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const providers=[
- {id:'google',title:'Gmail',logo:'G',className:'google',description:'Connect a personal Gmail address.',button:'Connect Gmail'},
- {id:'google',title:'Google Workspace',logo:'G',className:'google',description:'Connect a business email hosted by Google.',button:'Connect Google Workspace'},
- {id:'microsoft',title:'Outlook / Microsoft 365',logo:'O',className:'microsoft',description:'Connect Outlook, Hotmail or Microsoft 365 business email.',button:'Connect Outlook'},
- {id:'custom',title:'Other business email',logo:'✉',className:'custom',description:'Connect Hostinger or another SMTP / IMAP mailbox.',button:'Configure SMTP / IMAP'}
+ {id:'google',title:'Gmail',logo:'icons/gmail.svg',className:'gmail',description:'Connect a personal Gmail address.',button:'Connect Gmail'},
+ {id:'google',title:'Google Workspace',logo:'icons/google-workspace.svg',className:'workspace',description:'Connect a business email hosted by Google.',button:'Connect Google Workspace'},
+ {id:'microsoft',title:'Outlook / Microsoft 365',logo:'icons/outlook.svg',className:'microsoft',description:'Connect Outlook, Hotmail or Microsoft 365 business email.',button:'Connect Outlook'},
+ {id:'custom',title:'Other business email',logo:'icons/mail.svg',className:'custom',description:'Connect Hostinger or another SMTP / IMAP mailbox.',button:'Configure SMTP / IMAP'}
 ];
 let chosen='',dialog,requestVersion=0;
 export function emailIntegrationsMarkup(projects){
  const valid=projects.some(p=>p.id===chosen);if(!valid)chosen=projects[0]?.id||'';
  return '<section class="panel integrations-panel email-integrations" data-email-integrations><header class="integrations-heading"><span class="merchant-connect-icon" aria-hidden="true">✉</span><div><h2>Email Integrations</h2><p>Authorize a mailbox for your website’s automatic emails.</p></div></header>'+
- (projects.length?'<div class="email-project-select"><label for="email-project">Business profile</label><select id="email-project">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===chosen?'selected':'')+'>'+esc(p.display_name)+'</option>').join('')+'</select></div><div class="email-provider-grid">'+providers.map((p,i)=>'<article class="email-provider" data-email-card="'+i+'"><div class="email-provider-head"><span class="email-provider-logo '+p.className+'" aria-hidden="true">'+p.logo+'</span><div><h3>'+p.title+'</h3><p>'+p.description+'</p></div></div><span class="merchant-state" role="status">Checking…</span><p data-email-detail></p><button type="button" class="secondary" data-email-open="'+i+'">'+p.button+'</button></article>').join('')+'</div>':'<div class="notice">Create a business profile in My Websites before connecting an email account. <button type="button" class="secondary" data-page="website">My Websites</button></div>')+'</section>';
+ (projects.length?'<div class="email-project-select"><label for="email-project">Business profile</label><select id="email-project">'+projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===chosen?'selected':'')+'>'+esc(p.display_name)+'</option>').join('')+'</select></div><div class="email-provider-grid">'+providers.map((p,i)=>'<article class="email-provider" data-email-card="'+i+'"><div class="email-provider-head"><span class="email-provider-logo '+p.className+'" aria-hidden="true"><img src="'+p.logo+'" alt=""></span><div><h3>'+p.title+'</h3><p>'+p.description+'</p></div></div><span class="merchant-state" role="status">Checking…</span><p data-email-detail></p><button type="button" class="secondary" data-email-open="'+i+'">'+p.button+'</button></article>').join('')+'</div>':'<div class="notice">Create a business profile in My Websites before connecting an email account. <button type="button" class="secondary" data-page="website">My Websites</button></div>')+'</section>';
 }
 async function call(action,projectId,provider,extra={}){
  const {data:{session}}=await supabase.auth.getSession();if(!session)throw Error('Please sign in again.');
