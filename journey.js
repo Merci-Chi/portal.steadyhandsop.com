@@ -1,4 +1,4 @@
-import {hostingCards} from './website-projects.js?v=20261208-wrapper';
+import {hostingCards} from './website-projects.js?v=20261208-wrapper-vd';
 import {supabase} from './supabase-client.js';
 import {createCustomerCheckout,getCustomerCheckoutStatus} from './square-checkout.js?v=20261016-payment-order';
 function createJourneyDialog(name){

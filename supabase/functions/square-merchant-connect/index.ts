@@ -1,7 +1,9 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.95.0";
 const PORTAL="https://portal.steadyhandsop.com";
 const SQUARE="https://connect.squareup.com";
 const states="portal_square_oauth_states", connections="portal_square_merchant_connections";
+const VD_PROJECT=Deno.env.get("VACATION_DESTINATIONS_FL_PROJECT_ID")||"";
+const VD_MERCHANT=Deno.env.get("VACATION_DESTINATIONS_FL_MERCHANT_ID")||"";
 const cors={"Access-Control-Allow-Origin":PORTAL,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Cache-Control":"no-store"};
 const json=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
 const redirect=(success:boolean)=>new Response(null,{status:303,headers:{Location:PORTAL+"/?square_connect="+(success?"success":"error"),"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
@@ -27,17 +29,29 @@ Deno.serve(async req=>{
       if(!state||!/^[a-f0-9]{64}$/.test(state)){console.warn("OAuth callback: missing or invalid state");return redirect(false);}
       const db=client(),now=new Date().toISOString(),cfg=config();
       // Atomically claim the short-lived one-time state before exchanging a code.
-      const {data:pending,error}=await db.from(states).update({consumed_at:now}).eq("state_hash",await hash(state)).is("consumed_at",null).gt("expires_at",now).select("project_id,user_id").maybeSingle();
+      const {data:pending,error}=await db.from(states).update({consumed_at:now}).eq("state_hash",await hash(state)).is("consumed_at",null).gt("expires_at",now).select("project_id,user_id,expected_merchant_id,expected_connected_at").maybeSingle();
       if(error||!pending){console.warn("OAuth callback: state not found, expired or consumed",error?.code);return redirect(false);}
       if(!code||url.searchParams.has("error")||!await owns(db,pending.project_id,pending.user_id)){console.warn("OAuth callback: authorization denied, missing code or ownership check failed");return redirect(false);}
-      const existing=await db.from(connections).select("project_id").eq("project_id",pending.project_id).maybeSingle();
-      if(existing.error||existing.data){console.warn("OAuth callback: existing connection or database lookup failure",existing.error?.code);return redirect(false);}
+      const existing=await db.from(connections).select("project_id,user_id,merchant_id,environment,connected_at").eq("project_id",pending.project_id).maybeSingle();
+      const upgrading=Boolean(pending.expected_merchant_id);
+      if(existing.error)return redirect(false);
+      if(upgrading){
+        if(pending.project_id!==VD_PROJECT||pending.expected_merchant_id!==VD_MERCHANT||
+           !existing.data||existing.data.user_id!==pending.user_id||existing.data.environment!=="production"||
+           existing.data.merchant_id!==pending.expected_merchant_id||
+           existing.data.connected_at!==pending.expected_connected_at)return redirect(false);
+      }else if(existing.data)return redirect(false);
       const token=await square("/oauth2/token",{client_id:cfg.id,client_secret:cfg.secret,code,grant_type:"authorization_code",redirect_uri:cfg.callback});
       if(typeof token.access_token!=="string"||typeof token.refresh_token!=="string"||typeof token.merchant_id!=="string"||!Number.isFinite(Date.parse(token.expires_at)))return redirect(false);
       if(!await owns(db,pending.project_id,pending.user_id))return redirect(false);
+      if(pending.project_id===VD_PROJECT&&(!VD_MERCHANT||token.merchant_id!==VD_MERCHANT))return redirect(false);
       const encrypted=await encrypt({access_token:token.access_token,refresh_token:token.refresh_token},pending.project_id);
-      const saved=await db.from(connections).insert({project_id:pending.project_id,user_id:pending.user_id,merchant_id:token.merchant_id,encrypted_tokens:encrypted,expires_at:token.expires_at,environment:"production"});
-      if(saved.error){console.error("OAuth callback: connection insert failed",saved.error.code);return redirect(false);}
+      const saved=upgrading
+        ? await db.from(connections).update({encrypted_tokens:encrypted,expires_at:token.expires_at,connected_at:now,vd_refresh_lock_id:null,vd_refresh_lock_until:null})
+          .eq("project_id",pending.project_id).eq("user_id",pending.user_id).eq("merchant_id",pending.expected_merchant_id)
+          .eq("connected_at",pending.expected_connected_at).select("project_id").maybeSingle()
+        : await db.from(connections).insert({project_id:pending.project_id,user_id:pending.user_id,merchant_id:token.merchant_id,encrypted_tokens:encrypted,expires_at:token.expires_at,environment:"production"}).select("project_id").single();
+      if(saved.error||!saved.data){console.error("OAuth callback: connection save failed",saved.error?.code);return redirect(false);}
       await db.from(states).delete().eq("project_id",pending.project_id).eq("state_hash",await hash(state));
       return redirect(true);
     }catch(e){console.error("OAuth callback: failed",e instanceof Error&&["square","configuration","database"].includes(e.message)?e.message:"unexpected error");return redirect(false);}
@@ -57,20 +71,23 @@ Deno.serve(async req=>{
     if(error)throw Error("database");
     if(connection&&connection.user_id!==user.id)return json(403,{message:"Contact support about ownership of this connection."});
     if(connection&&connection.environment!=="production")return json(409,{message:"A sandbox connection still exists. Ask support to remove the test connection before connecting a live account."});
-    if(body.action==="status"){let merchantName=null;const expired=connection?Date.parse(connection.expires_at)<=Date.now():false;if(connection&&!expired){try{const stored=await db.from(connections).select("encrypted_tokens").eq("project_id",project).eq("user_id",user.id).single();if(!stored.error){const token=await decrypt(stored.data.encrypted_tokens,project);const res=await fetch(SQUARE+"/v2/merchants/"+encodeURIComponent(connection.merchant_id),{headers:{Authorization:"Bearer "+token.access_token},signal:AbortSignal.timeout(5000)});if(res.ok){const profile=await res.json();merchantName=profile.merchant?.business_name||null;}}}catch{/* Profile lookup is optional; stored connection is still available. */}}return json(200,{connected:!!connection,merchantId:connection?.merchant_id||null,merchantName,connectedAt:connection?.connected_at||null,expiresAt:connection?.expires_at||null,expired,environment:"production",paymentsEnabled:false});}
+    if(body.action==="status"){let merchantName=null;const expired=connection?Date.parse(connection.expires_at)<=Date.now():false;if(connection&&!expired){try{const stored=await db.from(connections).select("encrypted_tokens").eq("project_id",project).eq("user_id",user.id).single();if(!stored.error){const token=await decrypt(stored.data.encrypted_tokens,project);const res=await fetch(SQUARE+"/v2/merchants/"+encodeURIComponent(connection.merchant_id),{headers:{Authorization:"Bearer "+token.access_token},signal:AbortSignal.timeout(5000)});if(res.ok){const profile=await res.json();merchantName=profile.merchant?.business_name||null;}}}catch{/* Profile lookup is optional; stored connection is still available. */}}return json(200,{connected:!!connection,merchantId:connection?.merchant_id||null,merchantName,connectedAt:connection?.connected_at||null,expiresAt:connection?.expires_at||null,expired,environment:"production",paymentsEnabled:false,canReauthorize:!!connection&&project===VD_PROJECT&&connection.merchant_id===VD_MERCHANT});}
     const cfg=config();
-    if(body.action==="start"){
-      if(connection)return json(409,{message:"Disconnect the current Square account first."});
+    if(body.action==="start"||body.action==="reauthorize"){
+      const upgrading=body.action==="reauthorize";
+      if(upgrading){
+        if(!connection||project!==VD_PROJECT||connection.merchant_id!==VD_MERCHANT)return json(403,{message:"This checkout authorization is not available for this project."});
+      }else if(connection)return json(409,{message:"Disconnect the current Square account first."});
       await key();
       const now=new Date().toISOString();
       const deleted=await db.from(states).delete().eq("project_id",project).or("expires_at.lte."+now+",consumed_at.not.is.null");
       if(deleted.error)throw Error("database");
       const raw=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
-      const pending=await db.from(states).insert({state_hash:await hash(raw),project_id:project,user_id:user.id,expires_at:new Date(Date.now()+10*60*1000).toISOString()});
+      const pending=await db.from(states).insert({state_hash:await hash(raw),project_id:project,user_id:user.id,expires_at:new Date(Date.now()+10*60*1000).toISOString(),expected_merchant_id:upgrading?connection!.merchant_id:null,expected_connected_at:upgrading?connection!.connected_at:null});
       if(pending.error?.code==="23505")return json(409,{message:"An authorization is already pending. Complete it or retry in ten minutes."});
       if(pending.error)throw Error("database");
       const url=new URL(SQUARE+"/oauth2/authorize");
-      url.searchParams.set("client_id",cfg.id);url.searchParams.set("session","false");url.searchParams.set("scope","MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE");url.searchParams.set("state",raw);url.searchParams.set("redirect_uri",cfg.callback);
+      url.searchParams.set("client_id",cfg.id);url.searchParams.set("session","false");url.searchParams.set("scope",project===VD_PROJECT?"MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE ORDERS_READ ORDERS_WRITE":"MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE");url.searchParams.set("state",raw);url.searchParams.set("redirect_uri",cfg.callback);
       return json(200,{authorizationUrl:url.href});
     }
     if(body.action==="disconnect"){
