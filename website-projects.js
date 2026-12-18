@@ -1,3 +1,4 @@
+import {emailIntegrationsMarkup} from './email-connect.js?v=1';
 import {squareIntegrationMarkup} from './square-connect.js?v=20261208-profile';
 import {getCustomerCheckoutStatus} from './square-checkout.js?v=20261016-card-status-contact';
 import {getSitePreviews} from './site-preview-catalog.js?v=20261208-wrapper';
@@ -128,7 +129,7 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-dismiss-resume-
 export function integrationsMarkup(){
  if(errorText)return '<div class="project-notice">Unable to load your websites. Please try again.</div>';
  const sites=projects.filter(p=>!p.details?.__archived);
- return '<section class="panel integrations-panel"><header class="integrations-heading"><span class="merchant-connect-icon"><img src="icons/square.svg" alt=""></span><div><h2>Square Payments</h2><p>Accept customer payments through your own Square merchant account.</p></div></header><div class="merchant-summary" aria-live="polite"></div><div class="integration-sites"><h3>Your business profiles</h3><p>Manage your Square connection for each business profile.</p>'+(sites.length?sites.map(squareIntegrationMarkup).join(''):'<div class="notice">Create a business profile in My Websites before connecting Square. <button type="button" class="secondary" data-page="website">My Websites</button></div>')+'</div></section>';
+ return '<section class="panel integrations-panel"><header class="integrations-heading"><span class="merchant-connect-icon"><img src="icons/square.svg" alt=""></span><div><h2>Square Payments</h2><p>Accept customer payments through your own Square merchant account.</p></div></header><div class="merchant-summary" aria-live="polite"></div><div class="integration-sites"><h3>Your business profiles</h3><p>Manage your Square connection for each business profile.</p>'+(sites.length?sites.map(squareIntegrationMarkup).join(''):'<div class="notice">Create a business profile in My Websites before connecting Square. <button type="button" class="secondary" data-page="website">My Websites</button></div>')+'</div></section>'+emailIntegrationsMarkup(sites);
 }
 export function websiteProjectsMarkup(){
  if(errorText)return '<div class="project-notice">Website projects are not available yet. Contact support for help. <small>'+esc(errorText)+'</small></div>';
