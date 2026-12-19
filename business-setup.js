@@ -9,6 +9,7 @@ const route=params.get('setup')||'registration';
 const primary=Number(route.startsWith('licensing'));
 const consult=route.endsWith('-consult');
 const receiptId=params.get('receipt');
+let governmentPayment="Steady Hands handles approved fees";
 let userId, busy=false, step=0, nonce=crypto.randomUUID(), quoted=0;
 let s={reg:!primary,local:!!primary,biz:"",entity:"Not sure",activity:"",owners:"Not sure",manager:"Not sure",start:"",state:"Nevada",address:"",city:"",zip:"",area:"Needs review",place:"Home",rights:"Other or unsure",mail:true,improve:"Not sure",visitors:"Not sure",industry:"Other or unsure",health:"Not sure",board:"Not sure",goods:"Not sure",employees:"Not sure",dba:"Not sure",ein:"Not sure",tax:"Not sure",formed:"Not sure",license:"Not sure",permit:"Not sure",agent:false,reserve:false,method:"Email",contact:"",email:"",phone:"",best:"Any time",scope:"",agree:false,level:"Not sure",hasAgent:"Not sure",locDoc:"Not sure",ffn:"Not sure"};
 const esc=x=>String(x??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -37,6 +38,7 @@ const regulated=["Medical or healthcare","Cosmetology or beauty","Real estate","
 const service=(s.reg&&s.local?"Registration & local licensing":names[s.local?1:0]);
 const whyAgent="An agent receives and forwards legal papers and official notices. Using their address in the agent field can help keep service of legal papers away from home. Other records may still show your address. You still need a real operating location.";
 const priceRows=(s.reg?row("Registration assistance","$50"):"")+(s.local?row("One local application","$35"):"")+(extra?row("Registered agent · first year","$70"):"");
+const countyCardFee=Math.round(((s.local&&county?45:0)+(loc?25:0))*2.65)/100;
 function fees(){
 let fees="";
 if(filing)fees+=row("Articles of Organization","$75")+row("Initial list of managers or members","$150");
@@ -48,8 +50,9 @@ if(dba)fees+=row("Clark County DBA","$25");
 if(sales)fees+=row("Sales tax permit · one location","$15");
 if(reserve)fees+=row("Name reservation","$25");
 const unknown=(s.local&&!loc)||(s.reg&&(!nv||!llc||[s.formed,s.license].some(x=>["In progress","Not sure"].includes(x))))||(s.dba==="Yes"&&!county);
+if(s.local&&county)fees+=row("Estimated county card convenience fee","$"+countyCardFee.toFixed(2)+(loc?"":" + TBD"));
 const renewDetails=(nv&&llc&&s.reg?row("Annual list","$150")+row("State license","$200"):"")+(loc?row("Local minimum · $25 twice a year","$50"):"")+(extra?row("Agent service","$70"):"");
-return '<div class="block stack tight">'+pair('<h3>Government fees · separate</h3>','<b>'+(gov?money(gov)+(unknown?" + TBD":""):unknown?"To confirm":"Review")+'</b>')+sub(county?"Unincorporated Clark County · estimate":"We’ll confirm fees for your location and business type.")+fees+(loc?sub("Assumes the minimum gross-revenue tier. Another local payment may fall in the first year."):"")+sub("We’ll verify your category, existing filings and permits before you pay an agency. Insurance and other permits are excluded.")+'</div>'+(renewDetails?details("Renewal budget · "+money(renew)+(unknown?" + other fees":"")+" per year",renewDetails+row("Monthly set-aside for these items","$"+(renew/12).toFixed(2))+sub("For the services and fees shown, assuming no rate changes. Additional permits and later DBA renewals are separate.")):"");
+return '<div class="block stack tight">'+pair('<h3>Government fees · separate</h3>','<b>'+(gov?"$"+(gov+countyCardFee).toFixed(2)+(unknown?" + TBD":""):unknown?"To confirm":"Review")+'</b>')+sub(county?"Unincorporated Clark County · estimate":"We’ll confirm fees for your location and business type.")+fees+(loc?sub("Assumes the minimum gross-revenue tier. Another local payment may fall in the first year."):"")+sub("Clark County charges a 2.65% convenience fee for online credit and debit card payments. We’ll verify your category, fees and permits before collecting government funds. Insurance and other permits are excluded.")+'</div>'+(renewDetails?details("Renewal budget · "+money(renew)+(unknown?" + other fees":"")+" per year",renewDetails+row("Monthly set-aside for these items","$"+(renew/12).toFixed(2))+sub("For the services and fees shown, assuming no rate changes. Additional permits and later DBA renewals are separate.")):"");
 }
 quoted=due*100;
 let h="",body="",footer="",rail="";
@@ -98,11 +101,13 @@ if(step===0){
 
 }else if(step===7){
  h="Checkout";
- body=head("Order summary",service)+priceRows+line+row("Due today",money(due)+".00","total")+
+ body=head("Order summary",service)+priceRows+line+row("Service fees due today",money(due)+".00","total")+
+ '<label class="field">Government filing payments<select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option></select></label>'+fees()+
+ note(governmentPayment==="Steady Hands handles approved fees"?"We will confirm the exact government fees and request a separate secure Square payment for your approval before filing. We pay agencies using our business card. Unused funds will be reconciled and refunded.":"You will pay government agencies directly using your own account where required. We will guide you through payment.")+
  sub("Government fees are separate."+(extra?" The first year of agent service is included. Renewal is $70 per year, billed separately. No automatic renewal.":""))+
  note("<b>Pay securely with Square</b>We save your private request when you continue. Enter payment information only on Square.")+
  details("Service terms",sub("You are purchasing filing assistance. We’ll confirm fees and obtain any agreements, signatures and approval before filing. Only the agency can approve an application. This payment does not authorize submission to an agency."))+
- check("agree","I’ve reviewed this order and understand that government fees are separate.");
+ check("agree",governmentPayment==="Steady Hands handles approved fees"?"I request Steady Hands to handle government payments after I approve the final fees. Today’s payment covers services only.":"I understand I am responsible for paying government fees separately.");
  footer=[6,"Continue to Square · "+money(due),"pay"];
 }
 shell(h,rail+body,footer);
@@ -175,6 +180,7 @@ function fields(){
  const result=consult?Object.fromEntries(['reg','local','contact','email','method','phone','scope','best'].map(k=>[k,s[k]])):{...s};
  if(!consult){
   delete result.scope;
+  result.notes=("Government payment preference: "+governmentPayment+".\n"+(result.notes||"")).slice(0,1200);
   if(s.dba!=="Yes"){delete result.trade;delete result.ffn}
   if(s.mail)delete result.mailTo;
   if(s.rights!=="I rent it")delete result.landlord;
@@ -193,6 +199,7 @@ view.addEventListener("input",e=>{
  if(k!=="agree"){s.agree=false;nonce=crypto.randomUUID()}
 });
 view.addEventListener("change",e=>{
+ if(e.target.matches("[data-government-payment]")&&!busy){governmentPayment=e.target.value;s.agree=false;nonce=crypto.randomUUID();render();return;}
  const el=e.target,k=el.dataset.key;if(!k||busy)return;
  if(["hasAgent","state","entity"].includes(k))s.agent=false;
  if(["formed","reg","state","entity"].includes(k))s.reserve=false;
