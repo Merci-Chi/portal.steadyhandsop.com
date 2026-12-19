@@ -1,7 +1,7 @@
 import {supabase} from './supabase-client.js';
 const root=document.getElementById("setup"),view=root.querySelector("#sh-window");
 const names=["Business registration & filing assistance","Local city and county business licensing"];
-const sections=["Business","Location","Checks","Options","Contact","Review"];
+const sections=["Agreements","Business","Location","Checks","Options","Contact","Review","Checkout"];
 const yes=["Yes","No","Not sure"], status=["Not started","In progress","Done","Not sure"];
 
 const params=new URL(location.href).searchParams;
@@ -10,7 +10,7 @@ const primary=Number(route.startsWith('licensing'));
 const consult=route.endsWith('-consult');
 const receiptId=params.get('receipt');
 const AGENT_PRICE=90;
-let canBuyAgent=false,canLookupAddress=false,lookupOptIn=false,lookupTimer,lookupSequence=0,lookupSession=crypto.randomUUID(),addressResults=[];
+let canBuyAgent=false,started=false,pendingAttempt=null;
 const states="Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|American Samoa|Guam|Northern Mariana Islands|Puerto Rico|U.S. Virgin Islands".split("|");
 let governmentPayment="Steady Hands handles approved fees";
 const AGREEMENT_VERSION="2026-12-18.1";
@@ -80,56 +80,14 @@ function agentOffer(){
  return '<div class="block stack tight"><h3>Want a registered agent? · $90/year</h3>'+sub("A registered agent receives legal documents and official state notices for your business. Using an agent’s address for the registered-agent listing can help keep unexpected legal notices away from your home; other filing records may still be public.")+select("hasAgent","Do you already have a registered agent?",yes)+(s.hasAgent==="Yes"?sub("You can keep your existing registered agent."):canBuyAgent?check("agent","Yes, add the registered agent · $90/year","Optional. First year is included at checkout; renewal is billed separately. We’ll confirm eligibility before filing."):note("Registered agent checkout is temporarily unavailable. We can discuss this optional service during review."))+sub("A registered agent does not replace your physical business address or provide general business mail forwarding. You can act as your own agent if eligible.")+'</div>';
 }
 function addressFields(){
- return '<div class="stack tight">'+(canLookupAddress?'<label class="opt"><input type="checkbox" data-address-opt-in '+(lookupOptIn?'checked':'')+'><span>Use address suggestions<small>Only the address text and selected state are used for the Google Maps lookup. You can enter everything manually instead. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google privacy policy</a></small></span></label>':sub("Enter your address manually or use your browser’s saved-address autofill."))+input("address","Physical street address","Start with your street number and name")+ '<div id="address-results" class="address-results" hidden></div><p id="address-help" role="status" aria-live="polite" class="small">Add your apartment or suite number if needed. Confirm the city, state and ZIP below.</p></div>'+grid(input("city","City",""),input("zip","ZIP code","00000-0000"));
-}
-function cancelLookup(){
- clearTimeout(lookupTimer);lookupSequence++;addressResults=[];
- const results=view.querySelector("#address-results");if(results){results.hidden=true;results.replaceChildren()}
-}
-function queueLookup(){
- cancelLookup();
- if(step!==2||!lookupOptIn||!canLookupAddress||s.address.trim().length<5)return;
- const serial=lookupSequence,query=s.address.trim(),session=lookupSession;
- lookupTimer=setTimeout(async()=>{
-  const help=view.querySelector("#address-help");
-  if(help)help.textContent="Searching for physical addresses…";
-  try{
-   const data=await request("address-suggest",{query,session,state:s.state});
-   if(serial!==lookupSequence||step!==2||!lookupOptIn)return;
-   addressResults=Array.isArray(data.suggestions)?data.suggestions:[];
-   const panel=view.querySelector("#address-results");
-   if(!panel)return;
-   panel.innerHTML=addressResults.map((r,i)=>'<button type="button" data-address-choice="'+i+'">'+esc(r.label)+'</button>').join("")+(addressResults.length?'<small class="maps-attribution" translate="no">Google Maps</small>':"");
-   panel.hidden=!addressResults.length;
-   if(help)help.textContent=addressResults.length?"Select your address or keep typing.":"No suggestions found. You can enter the details manually.";
-  }catch(err){if(serial===lookupSequence&&help)help.textContent=lookupErrorMessage(err,"Address lookup is unavailable. Enter the details manually.");}
- },400);
-}
-async function chooseAddress(i){
- const item=addressResults[i];if(!item)return;
- const serial=++lookupSequence;
- clearTimeout(lookupTimer);addressResults=[];
- const results=view.querySelector("#address-results");if(results)results.hidden=true;
- const help=view.querySelector("#address-help");if(help)help.textContent="Filling your address…";
- try{
-  const data=await request("address-details",{placeId:item.id,session:lookupSession});
-  if(serial!==lookupSequence||step!==2||!lookupOptIn)return;
-  if(!data.address||!data.city||!states.includes(data.state)||!validZip(data.zip)||poBox(data.address))throw Error("address");
-  const before=s.state;
-  Object.assign(s,{address:data.address,city:data.city,state:data.state,zip:data.zip,area:"Needs review",agree:false});
-  if(before!==s.state){s.agent=false;s.hasAgent="Not sure";s.reserve=false}
-  nonce=crypto.randomUUID();lookupSession=crypto.randomUUID();render();
-  const status=view.querySelector("#address-help");if(status)status.textContent="Address filled. Confirm these details and add your unit or suite if needed.";
- }catch(err){if(serial===lookupSequence&&help)help.textContent=lookupErrorMessage(err,"Couldn’t fill this address. Please enter the details manually.");}
+ return '<div class="stack tight">'+input("address","Physical street address","Street number, name and unit")+'<p id="address-help" class="small">Enter your physical address, including your apartment or suite number if applicable. Your browser’s saved-address autofill may also help.</p></div>'+grid(input("city","City",""),input("zip","ZIP code","00000-0000"));
 }
 function localEligible(){
  const city=s.city.trim().toLowerCase().replace(/\s+/g," ");
  return s.state==="Nevada"&&s.place!=="Still looking"&&/^89[01]\d{2}(?:-\d{4})?$/.test(s.zip.trim())&&["las vegas","north las vegas","henderson","summerlin","summerlin south","enterprise","spring valley","paradise","winchester","sunrise manor","whitney","southern highlands","mountains edge","mountain's edge","anthem","green valley"].includes(city);
 }
 function render(){
- cancelLookup();
  if(!agentEligible()||!canBuyAgent||s.hasAgent!=="No")s.agent=false;
-if(!consult&&typeof step==='number'&&step>=4&&!localEligible())s.local=false;
 const nv=s.state==="Nevada",llc=s.entity==="LLC",newLLC=nv&&llc&&s.formed==="Not started",county=nv&&s.area==="Unincorporated Clark County"&&s.place!=="Still looking"&&s.address.trim()!=="";
 const agent=canBuyAgent&&agentEligible()&&s.hasAgent==="No";
 if(!s.local){discountDraft="";appliedDiscountCode="";}
@@ -160,10 +118,13 @@ return '<div class="block stack tight">'+pair('<h3>Government fees · separate</
 }
 quoted=due*100;
 let h="",body="",footer="",rail="";
+if(!consult&&started&&typeof step==="number"){
+ rail='<nav class="navrail" aria-label="Questionnaire steps">'+sections.map((name,i)=>'<button type="button" class="interactive '+(step===i?"active":"")+'" data-go="'+i+'" '+(step===i?'aria-current="step"':'')+'><span class="step-number">'+(i+1)+'</span><span>'+name+'</span></button>').join("")+'</nav>';
+}
 if(step===0){
  h="Privacy, security & agreements";
  body=head(names[primary],consult?"Consultation request · No payment required":"Private business setup · Government fees separate")+
- note("<b>How we protect your information</b>We use HTTPS, a signed-in client portal and restricted account access. Only authorized personnel and service providers with a business need may use your information for your requested service. Answers remain in this tab until submitted, apart from optional address lookup when enabled. We do not publish your questionnaire answers; approved government filings may become public records. No electronic system is completely secure.")+
+ note("<b>How we protect your information</b>We use HTTPS, a signed-in client portal and restricted account access. Only authorized personnel and service providers with a business need may use your information for your requested service. Answers remain in this tab until submitted. Your address is entered manually; we do not send it to an address lookup provider. We do not publish your questionnaire answers; approved government filings may become public records. No electronic system is completely secure.")+
  note("<b>PCI DSS and payment security</b>Payments for Steady Hands services are processed separately by Square, which maintains PCI certification for its payment platform. This questionnaire does not collect or store full card numbers or card security codes. We receive payment references and status for reconciliation. Do not enter Social Security numbers, passwords, or payment credentials here or send them by ordinary email or text. If sensitive identification is required, we will arrange the appropriate secure process.")+
  '<div class="block stack tight"><h3>Review and acknowledge</h3>'+
  sub(policyLink("Privacy Policy", "https://steadyhandsop.com/privacy-policy.html#website")+" · "+WEBSITE_POLICY_VERSION)+
@@ -184,7 +145,7 @@ if(step===0){
  h="Request received";body=done("We’ll be in touch")+sub("Your private consultation request has been received. No payment is required.")+btn("Return to portal","exit","solid");
 
 }else if(step>=1&&step<=6){
- rail='<div class="navrail" aria-label="Questionnaire steps">'+sections.map((x,i)=>'<button type="button" class="interactive '+(i<step?"active":"")+'" data-go="'+(i+1)+'" '+(step===i+1?'aria-current="step"':'')+'><i></i>'+x+'</button>').join("")+'</div>';
+
  footer=[step-1,step===5?"Review pricing":step===6?"Continue to checkout":"Continue",step+1];
  if(step===1){
  h="Tell us about your business";
@@ -200,7 +161,7 @@ if(step===0){
  }
  if(step===4){
  h="Choose what you’d like us to handle";
- body=check("reg","Business registration · $50","One business. We’ll review your state filing details and help prepare your paperwork.")+(localEligible()?check("local","Local licensing · $35","One city or county application in the greater Las Vegas Valley. Includes checking jurisdiction, zoning and license category.") : note("<b>Local licensing · $35 — unavailable for this address</b>In-person assistance is limited to Las Vegas, North Las Vegas, Henderson, Summerlin and nearby Las Vegas Valley communities. Enter an eligible physical address or request a consultation."))+(extra?note(row("Registered agent · first year","$90")+btn("Edit registered agent",2,"link")):"")+(filing?check("reserve","Reserve my name before filing · $25","Optional Nevada fee, paid separately. Skip this if you’re ready to file right away."):"")+note(row("Steady Hands total today",money(due),"total")+sub("Government fees are estimated separately on the review screen."))+(s.local&&s.license!=="Done"&&!s.reg?sub("You can handle the state steps yourself. We’ll check that prerequisites are in place before submitting the local application."):"");
+ body=check("reg","Business registration · $50","One business. We’ll review your state filing details and help prepare your paperwork.")+check("local","Local licensing · $35","One city or county application in the greater Las Vegas Valley. Includes checking jurisdiction, zoning and license category.")+(!localEligible()&&s.local?note("<b>Confirm your eligible physical location</b>Local assistance is limited to the greater Las Vegas Valley. Complete or correct your address before payment, or uncheck local licensing."):"")+(extra?note(row("Registered agent · first year","$90")+btn("Edit registered agent",2,"link")):"")+(filing?check("reserve","Reserve my name before filing · $25","Optional Nevada fee, paid separately. Skip this if you’re ready to file right away."):"")+note(row("Steady Hands total today",money(due),"total")+sub("Government fees are estimated separately on the review screen."))+(s.local&&s.license!=="Done"&&!s.reg?sub("You can handle the state steps yourself. We’ll check that prerequisites are in place before submitting the local application."):"");
  }
  if(step===5){
  h="How can we reach you?";
@@ -225,6 +186,10 @@ if(step===0){
  check("agree",governmentPayment==="Steady Hands handles approved fees"?"I understand the sensitive information notice and request Steady Hands to handle government payments after I approve the final fees. Today’s payment covers services only.":governmentPayment===livePayment?"I understand the sensitive information notice and request assistance while I pay government fees using my own card on the agency’s payment page. Today’s payment covers services only.":"I understand the sensitive information notice and am responsible for paying government fees separately.");
  footer=[6,"Continue to Square · "+money(due),"pay"];
 }
+if(step===6||step===7){
+ const issue=validate();
+ if(issue)body=note("<b>Before payment</b>"+esc(issue[1])+btn("Complete required information",issue[0],"link"))+body;
+}
 shell(h,rail+body,footer);
 }
 function shell(h,body,footer){
@@ -241,7 +206,7 @@ function login(){
  location.replace(target.href);
 }
 function clearPrivate(){
- cancelLookup();lookupOptIn=false;discountDraft="";appliedDiscountCode="";acceptance={privacy:false,terms:false,service:false,electronic:false,signature:"",signedAt:""};
+ pendingAttempt=null;discountDraft="";appliedDiscountCode="";acceptance={privacy:false,terms:false,service:false,electronic:false,signature:"",signedAt:""};
  s={};view.replaceChildren();
 }
 window.addEventListener('pagehide',clearPrivate);
@@ -253,29 +218,48 @@ function checkAccount(session){
 supabase.auth.onAuthStateChange((event,session)=>{
  if(event==='SIGNED_OUT'||event==='SIGNED_IN')checkAccount(session);
 });
-function lookupErrorMessage(err,fallback){
- const code=err?.lookupCode;
- if(code==="LOOKUP_RATE_LIMIT"||code==="MAPS_QUOTA_EXCEEDED")return "Address lookup is busy. Try again in a minute or enter your details manually. ("+code+")";
- if(code==="MAPS_NETWORK_ERROR")return "Address lookup couldn't connect. Please try again or enter the details manually. ("+code+")";
- return typeof code==="string"&&/^[A-Z0-9_]{1,80}$/.test(code)?fallback+" ("+code+")":fallback;
+function requestError(code){
+ const err=new Error("request");err.requestCode=code;return err;
+}
+const requestMessages={
+ SESSION_REQUIRED:"Your private session has expired. Sign in again before submitting.",
+ INPUT_INVALID:"Some questionnaire details did not pass validation. Check the required information.",
+ AGREEMENT_REQUIRED:"Please review and sign the current policy acknowledgments again.",
+ DISCOUNT_INVALID:"The discount code is invalid or no longer available. Remove it or apply a valid code.",
+ PRICE_MISMATCH:"The total no longer matches the server’s pricing. Review the services and discount.",
+ STORAGE_CONSTRAINT:"The database rejected the order total or another order requirement. Please contact Steady Hands before paying.",
+ STORAGE_UNAVAILABLE:"The private request could not be saved. Please try the same request again.",
+ SQUARE_NOT_CONFIGURED:"Secure checkout is not configured. Contact Steady Hands for help.",
+ SQUARE_AUTH:"Square rejected the service’s payment credentials. Contact Steady Hands before paying.",
+ SQUARE_REJECTED:"Square could not create the checkout. Please retry the same request or contact Steady Hands.",
+ SQUARE_UNAVAILABLE:"Square is temporarily unavailable. Please retry the same request.",
+ ORDER_CONFLICT:"An order already exists for this request. Check the existing payment before continuing.",
+ ORDER_NOT_FOUND:"No saved order was found for this reference. You can retry the same request.",
+ REQUEST_RATE_LIMIT:"Too many requests. Please wait before trying again.",
+ HTTP_400:"The server rejected the submitted details. Please check the required information.",
+ HTTP_401:"Your private session has expired. Sign in again.",
+ HTTP_403:"The server denied this request.",
+ HTTP_404:"No matching request was found.",
+ HTTP_409:"The request conflicts with an existing order or pricing.",
+ HTTP_429:"Too many requests. Please wait and try again.",
+ HTTP_503:"Private intake or checkout is temporarily unavailable.",
+ CONNECTION:"The server could not confirm the request. Check your connection."
+};
+function requestMessage(err){
+ const code=err?.requestCode||"CONNECTION";
+ return (requestMessages[code]||"The request could not be confirmed.")+" ("+code+")";
 }
 async function request(action,params={}){
  const {data:{session}}=await supabase.auth.getSession();
- if(!session||!checkAccount(session))throw Error('session');
+ if(!session||!checkAccount(session))throw requestError("SESSION_REQUIRED");
  const {data,error}=await supabase.functions.invoke('business-setup',{
   headers:{Authorization:'Bearer '+session.access_token},
   body:{action,...params}
  });
  if(error||!data?.ok){
-  if(action==="address-suggest"||action==="address-details"){
-   let detail=data?.lookupCode;
-   const status=error?.context?.status;
-   if(!detail&&typeof error?.context?.json==="function"){try{detail=(await error.context.json())?.lookupCode}catch{}}
-   const err=new Error("address lookup");
-   err.lookupCode=typeof detail==="string"&&/^[A-Z0-9_]{1,80}$/.test(detail)?detail:Number.isInteger(status)?"LOOKUP_HTTP_"+status:"LOOKUP_CONNECTION";
-   throw err;
-  }
-  throw Error('request');
+  let code=data?.requestCode,status=error?.context?.status;
+  if(!code&&typeof error?.context?.json==="function"){try{code=(await error.context.json())?.requestCode}catch{}}
+  throw requestError(typeof code==="string"&&/^[A-Z0-9_]{1,80}$/.test(code)?code:Number.isInteger(status)?"HTTP_"+status:"CONNECTION");
  }
  return data;
 }
@@ -300,13 +284,13 @@ function receipt(data){
 }
 function validate(){
  if(!agreementCurrent())return [0,"Please review the policies and sign the acknowledgments before submitting."];
- if(!consult&&s.local&&!localEligible())return [2,"Local licensing is limited to eligible Las Vegas Valley addresses. Please check your location."];
  if(!s.reg&&!s.local)return [4,"Choose at least one service."];
  if(!consult){
   if(!s.biz.trim()||!s.activity.trim())return [1,"Add a business name and a short description."];
   if(s.dba==="Yes"&&!s.trade?.trim())return [1,"Enter the name you’ll use with customers."];
   if(!states.includes(s.state))return [2,"Select the state where you work."];
   if(s.place!=="Still looking"&&(!s.address.trim()||poBox(s.address)||!s.city.trim()||!validZip(s.zip)||(!s.mail&&!s.mailTo?.trim())))return [2,"Enter a physical street address, city and a valid 5- or 9-digit ZIP code. Complete your separate mailing address if applicable."];
+  if(s.local&&!localEligible())return [2,"Local licensing is limited to eligible Las Vegas Valley addresses. Check the location or deselect local licensing in Options."];
  }
  if(!s.contact.trim()||!validEmail(s.email.trim())||(s.method!=="Email"&&!s.phone)||s.phone&&!validPhone(s.phone))return [consult?"consult":5,"Enter your name, a valid email and a complete phone number if provided or required."];
 }
@@ -344,20 +328,12 @@ view.addEventListener("input",e=>{
   }
  }
  s[k]=el.type==="checkbox"?el.checked:el.value;
- if(k==="address")queueLookup();
- else if(["city","zip","state","place"].includes(k))cancelLookup();
  if(k==="agent"&&s.agent)s.hasAgent="No";
  if(["address","city","zip","state","place"].includes(k))s.area="Needs review";
  if(k==="industry"){s.healthStatus="Not sure";s.boardStatus="Not sure"}
  if(k!=="agree"){s.agree=false;nonce=crypto.randomUUID()}
 });
 view.addEventListener("change",e=>{
- if(e.target.matches("[data-address-opt-in]")&&!busy){
-  lookupOptIn=e.target.checked;
-  cancelLookup();lookupSession=crypto.randomUUID();
-  if(lookupOptIn)queueLookup();else{const h=view.querySelector("#address-help");if(h)h.textContent="Address lookup off. Complete the address manually."}
-  return;
- }
  if(e.target.matches("[data-government-payment]")&&!busy){governmentPayment=e.target.value;s.agree=false;nonce=crypto.randomUUID();render();return;}
  const el=e.target,k=el.dataset.key;if(!k||busy)return;
  if(["hasAgent","state","entity"].includes(k))s.agent=false;
@@ -370,10 +346,44 @@ view.addEventListener("change",e=>{
   view.querySelector('[data-key="'+k+'"]')?.focus({preventScroll:true});
  }
 });
+function recovery(err){
+ const ref=pendingAttempt?.payload?.id;
+ shell("Request not confirmed",note(requestMessage(err))+sub(pendingAttempt?.action==="pay"?"You can retry this exact request or check the existing payment. Do not start a new order if you may already have paid.":"Retry the same private request; we won’t create a new request ID.")+(ref?row("Request reference",esc(ref)):"")+btn("Retry same request","retry-request","solid")+(pendingAttempt?.action==="pay"?btn("Check existing payment","check-request"):""));
+}
+async function submitAttempt(){
+ if(!pendingAttempt)return;
+ const attempt=pendingAttempt;
+ try{
+  const data=await request(attempt.action,attempt.payload);
+  if(attempt.action==="send"){pendingAttempt=null;s={state:"",entity:""};step="sent";render();return}
+  if(data.paid){location.replace('./business-setup.html?setup=receipt&receipt='+attempt.payload.id);return}
+  if(!data.url)throw requestError("SQUARE_UNAVAILABLE");
+  history.replaceState(null,"","./business-setup.html?setup=receipt&receipt="+attempt.payload.id);
+  square(data.url);
+ }catch(err){
+  if(["INPUT_INVALID","AGREEMENT_REQUIRED","DISCOUNT_INVALID","PRICE_MISMATCH","REQUEST_RATE_LIMIT","STORAGE_CONSTRAINT"].includes(err?.requestCode)&&!attempt.uncertain){
+   pendingAttempt=null;
+   if(err.requestCode==="AGREEMENT_REQUIRED")step=0;
+   if(err.requestCode==="DISCOUNT_INVALID"){step=7;appliedDiscountCode="";s.agree=false;}
+   render();error(requestMessage(err));return;
+  }
+  attempt.uncertain=true;
+  recovery(err);
+ }
+}
 async function handle(n){
+ if(n==="retry-request"){await submitAttempt();return}
+ if(n==="check-request"&&pendingAttempt?.action==="pay"){
+  try{
+   const id=pendingAttempt.payload.id,data=await request("status",{id});
+   if(data.paid||data.url){location.replace('./business-setup.html?setup=receipt&receipt='+id);return}
+   recovery(requestError("SQUARE_UNAVAILABLE"));
+  }catch(err){recovery(err)}
+  return;
+ }
  if(n==="begin"){
   if(!agreementComplete())return error("Review each agreement and enter your full legal name.");
-  acceptance.signedAt=new Date().toISOString();nonce=crypto.randomUUID();step=consult?"consult":1;render();return;
+  acceptance.signedAt=new Date().toISOString();nonce=crypto.randomUUID();started=true;step=consult?"consult":1;render();return;
  }
  if(n==="exit"){clearPrivate();location.replace("./index.html");return}
  if(n==="reload"){location.reload();return}
@@ -399,8 +409,8 @@ async function handle(n){
  if(n==="next"){
   shell("Your next steps",row("Order paid","✓ Done","ok")+row("Review and document check","Pending")+row("Your approval","Pending")+row("Filing","Not submitted")+note("We’ll confirm any permits, tax registrations or other requirements and explain how the agency delivers your documents. Your registered agent receives legal notices served on the business.")+note(completionPacket)+btn("Back to receipt","verify")+btn("Return to portal","exit","solid"));return;
  }
- if(typeof step==="number"&&typeof n==="number"&&n>step&&step===2&&s.place!=="Still looking"&&(!s.address.trim()||poBox(s.address)||!s.city.trim()||!validZip(s.zip)||!states.includes(s.state)||(!s.mail&&!s.mailTo?.trim())))return error("Enter a physical street address, city, state and a valid 5- or 9-digit ZIP code.");
- if([6,7,"send","pay"].includes(n)){
+ if(typeof n==="number"&&n>0&&!consult&&!agreementCurrent()){step=0;render();error("Sign the agreements before continuing.");return}
+ if(n==="send"||n==="pay"){
   const issue=validate();
   if(issue){step=issue[0];render();error(issue[1]);return}
  }
@@ -408,26 +418,19 @@ async function handle(n){
  if(n==="pay"&&s.local&&!localEligible())return error("Local licensing is unavailable for this address.");
   if(n==="pay"&&!s.agree)return error("Please review the order and check the box before continuing.");
   if(n==="pay"&&discountDraft.trim()&&!appliedDiscountCode)return error("Apply or clear the discount code before continuing.");
-  const data=await request(n,{id:nonce,answers:fields(),amount:consult?0:quoted,...(agreementBackend?{agreement:{...acceptance,version:AGREEMENT_VERSION}}:{}),...(n==="pay"&&appliedDiscountCode?{discountCode:appliedDiscountCode}:{})});
-  if(n==="send"){s={state:"",entity:""};step="sent";render();return}
-  if(data.paid){location.replace('./business-setup.html?setup=receipt&receipt='+nonce);return}
-  // Keep an opaque recovery link in history if the buyer uses Back in Square.
-  history.replaceState(null,"","./business-setup.html?setup=receipt&receipt="+nonce);
-  square(data.url);return;
+  pendingAttempt={action:n,payload:{id:nonce,answers:fields(),amount:consult?0:quoted,...(agreementBackend?{agreement:{...acceptance,version:AGREEMENT_VERSION}}:{}),...(n==="pay"&&appliedDiscountCode?{discountCode:appliedDiscountCode}:{})},uncertain:false};
+  await submitAttempt();return;
  }
- if(n===5&&!s.reg&&!s.local){step=4;render();error("Choose at least one service.");return}
  step=n;render();
 }
 view.addEventListener("click",async e=>{
- const suggestion=e.target.closest("[data-address-choice]");
- if(suggestion&&!busy){await chooseAddress(Number(suggestion.dataset.addressChoice));return}
  const b=e.target.closest("[data-go]");if(!b||busy)return;
  let n=b.dataset.go;if(/^\d+$/.test(n))n=Number(n);
  busy=true;view.inert=true;view.setAttribute("aria-busy","true");
  const old=b.innerText;
  if(["pay","send","ein","verify","resume"].includes(n))b.innerText="Please wait…";
  try{await handle(n)}
- catch{error("We couldn’t confirm the request. Check your connection and retry. If you paid, check your receipt before starting a new order.")}
+ catch(err){error(requestMessage(err)+(n==="ein"||n==="resume"||n==="verify"?" If you may have paid, check the existing receipt before creating another order.":""))}
  finally{
   busy=false;view.inert=false;view.removeAttribute("aria-busy");
   if(b.isConnected)b.innerText=old;
@@ -445,8 +448,9 @@ async function start(){
   return;
  }
  const ready=await request("ready",{consult});
- canBuyAgent=ready.agentPriceCents===AGENT_PRICE*100;canLookupAddress=ready.addressLookup===true;discountEnabled=ready.localLicenseDiscountEnabled===true;agreementBackend=ready.agreementVersion===AGREEMENT_VERSION;
+ canBuyAgent=ready.agentPriceCents===AGENT_PRICE*100;discountEnabled=ready.localLicenseDiscountEnabled===true;agreementBackend=ready.agreementVersion===AGREEMENT_VERSION;
  render();
 }
 start().catch(unavailable);
+
 
