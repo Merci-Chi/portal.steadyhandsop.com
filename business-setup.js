@@ -13,6 +13,8 @@ const AGENT_PRICE=90;
 let canBuyAgent=false,canLookupAddress=false,lookupOptIn=false,lookupTimer,lookupSequence=0,lookupSession=crypto.randomUUID(),addressResults=[];
 const states="Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|American Samoa|Guam|Northern Mariana Islands|Puerto Rico|U.S. Virgin Islands".split("|");
 let governmentPayment="Steady Hands handles approved fees";
+let discountEnabled=false, discountDraft="", appliedDiscountCode="";
+const livePayment="Use my card during a live filing appointment";
 let userId, busy=false, step=0, nonce=crypto.randomUUID(), quoted=0;
 let s={reg:!primary,local:!!primary,biz:"",entity:"Not sure",activity:"",owners:"Not sure",manager:"Not sure",start:"",state:"Nevada",address:"",city:"",zip:"",area:"Needs review",place:"Home",rights:"Other or unsure",mail:true,improve:"Not sure",visitors:"Not sure",industry:"Not sure — help me identify my category",health:"Not sure",board:"Not sure",goods:"Not sure",employees:"Not sure",dba:"Not sure",ein:"Not sure",tax:"Not sure",formed:"Not sure",license:"Not sure",permit:"Not sure",agent:false,reserve:false,method:"Email",contact:"",email:"",phone:"",best:"Any time",scope:"",agree:false,level:"Not sure",hasAgent:"Not sure",locDoc:"Not sure",ffn:"Not sure"};
 const esc=x=>String(x??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -121,14 +123,16 @@ function render(){
 if(!consult&&typeof step==='number'&&step>=4&&!localEligible())s.local=false;
 const nv=s.state==="Nevada",llc=s.entity==="LLC",newLLC=nv&&llc&&s.formed==="Not started",county=nv&&s.area==="Unincorporated Clark County"&&s.place!=="Still looking"&&s.address.trim()!=="";
 const agent=canBuyAgent&&agentEligible()&&s.hasAgent==="No";
-const extra=agent&&s.agent?AGENT_PRICE:0,base=(s.reg?50:0)+(s.local?35:0),due=base+extra;
+if(!s.local){discountDraft="";appliedDiscountCode="";}
+const discount=s.local&&appliedDiscountCode?10:0;
+const extra=agent&&s.agent?AGENT_PRICE:0,base=(s.reg?50:0)+(s.local?35:0),due=base+extra-discount;
 const filing=newLLC&&s.reg,countyMin=false,loc=countyMin&&s.local;
 const dba=county&&s.dba==="Yes"&&s.ffn==="Not started",sales=nv&&s.goods==="Yes"&&s.permit==="Not started",reserve=filing&&s.reserve;
 const gov=(filing?225:0)+(nv&&llc&&s.reg&&s.license==="Not started"?200:0)+(s.local&&county?45:0)+(loc?25:0)+(dba?25:0)+(sales?15:0)+(reserve?25:0);
 const renew=(nv&&llc&&s.reg?350:0)+(loc?50:0)+extra;
 const regulated=/^(23|53|62|81) —/.test(s.industry);
 const service=(s.reg&&s.local?"Registration & local licensing":names[s.local?1:0]);
-const priceRows=(s.reg?row("Registration assistance","$50"):"")+(s.local?row("One local application","$35"):"")+(extra?row("Registered agent · first year","$90"):"");
+const priceRows=(s.reg?row("Registration assistance","$50"):"")+(s.local?row("One local application","$35"):"")+(extra?row("Registered agent · first year","$90"):"")+(discount?row("Local licensing discount","−$10","ok"):"");
 const countyCardFee=Math.round(((s.local&&county?45:0)+(loc?25:0))*2.65)/100;
 function fees(){
 let fees="";
@@ -192,13 +196,15 @@ if(step===0){
 
 }else if(step===7){
  h="Checkout";
- body=head("Order summary",service)+priceRows+line+row("Service fees due today",money(due)+".00","total")+
- '<label class="field"><span class="field-title">Government filing payments&nbsp;<span aria-label="required" class="required-mark">*</span></span><select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option></select></label>'+fees()+
- note(governmentPayment==="Steady Hands handles approved fees"?"We will confirm the exact government fees and request a separate secure Square payment for your approval before filing. We pay agencies using our business card. Unused funds will be reconciled and refunded.":"You will pay government agencies directly using your own account where required. We will guide you through payment.")+
+ const discountBlock=discountEnabled&&s.local? (appliedDiscountCode?pair(sub("Discount applied · Save $10"),btn("Remove discount","remove-discount","link")): '<label class="field"><span class="field-title">Discount code (optional)</span><input data-discount-code autocomplete="off" spellcheck="false" maxlength="128" placeholder="Enter code" value="'+esc(discountDraft)+'"></label>'+btn("Apply code","apply-discount","link")):"";
+ body=head("Order summary",service)+priceRows+discountBlock+line+row("Service fees due today",money(due)+".00","total")+
+ '<label class="field"><span class="field-title">Government filing payments&nbsp;<span aria-label="required" class="required-mark">*</span></span><select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option><option '+(governmentPayment===livePayment?"selected":"")+'>'+livePayment+'</option></select></label>'+fees()+
+ note(governmentPayment==="Steady Hands handles approved fees"?"We will confirm the exact government fees and request a separate secure Square payment for your approval before filing. We pay agencies using our business card. Unused funds will be reconciled and refunded.":governmentPayment===livePayment?"We will confirm the exact government fees and arrange a live filing appointment. You enter your own card details on the agency’s payment page; we do not retain your card number, expiry or security code.":"You will pay government agencies directly using your own account where required. We will guide you through payment.")+
  sub("Government fees are separate."+(extra?" The first year of agent service is included. Renewal is $90 per year, billed separately. No automatic renewal.":""))+
- note("<b>Pay securely with Square</b>We save your private request when you continue. Enter payment information only on Square.")+
+ note("<b>Private &amp; sensitive information</b>Government filings may require your Social Security number or identity documents. We will confirm what is needed and arrange a private process for required information only. Do not enter an SSN, card number, or security code in this form, notes, email or text. If paying with your own card, enter it directly on the government agency’s payment page during your filing appointment.")+
+ note("<b>Pay securely with Square</b>We save your private request when you continue. Enter payment information for Steady Hands services only on Square.")+
  details("Service terms",sub("You are purchasing filing assistance. We’ll confirm fees and obtain any agreements, signatures and approval before filing. Only the agency can approve an application. This payment does not authorize submission to an agency."))+
- check("agree",governmentPayment==="Steady Hands handles approved fees"?"I request Steady Hands to handle government payments after I approve the final fees. Today’s payment covers services only.":"I understand I am responsible for paying government fees separately.");
+ check("agree",governmentPayment==="Steady Hands handles approved fees"?"I understand the sensitive information notice and request Steady Hands to handle government payments after I approve the final fees. Today’s payment covers services only.":governmentPayment===livePayment?"I understand the sensitive information notice and request assistance while I pay government fees using my own card on the agency’s payment page. Today’s payment covers services only.":"I understand the sensitive information notice and am responsible for paying government fees separately.");
  footer=[6,"Continue to Square · "+money(due),"pay"];
 }
 shell(h,rail+body,footer);
@@ -217,7 +223,7 @@ function login(){
  location.replace(target.href);
 }
 function clearPrivate(){
- cancelLookup();lookupOptIn=false;
+ cancelLookup();lookupOptIn=false;discountDraft="";appliedDiscountCode="";
  s={};view.replaceChildren();
 }
 window.addEventListener('pagehide',clearPrivate);
@@ -285,6 +291,7 @@ function fields(){
  return result;
 }
 view.addEventListener("input",e=>{
+ if(e.target.matches("[data-discount-code]")&&!busy){discountDraft=e.target.value;return}
  const el=e.target,k=el.dataset.key;if(!k||busy)return;
  if(k==="phone"||k==="zip"){
   const raw=el.value,formatted=k==="phone"?formatPhone(raw):formatZip(raw);
@@ -325,6 +332,13 @@ view.addEventListener("change",e=>{
 async function handle(n){
  if(n==="exit"){clearPrivate();location.replace("./index.html");return}
  if(n==="reload"){location.reload();return}
+ if(n==="apply-discount"){
+  if(!discountEnabled||!s.local||!discountDraft.trim())return error("Enter your discount code.");
+  const d=await request("discount",{code:discountDraft.trim()});
+  if(!d.valid||d.discountCents!==1000)return error("This discount code is invalid or unavailable.");
+  appliedDiscountCode=discountDraft.trim();discountDraft="";s.agree=false;nonce=crypto.randomUUID();render();return;
+ }
+ if(n==="remove-discount"){discountDraft="";appliedDiscountCode="";s.agree=false;nonce=crypto.randomUUID();render();return;}
  if(n==="verify"||n==="resume"){
   const data=await request("status",{id:receiptId});
   if(n==="resume"&&!data.paid&&data.url)square(data.url);else receipt(data);
@@ -348,7 +362,8 @@ async function handle(n){
  if(n==="pay"||n==="send"){
  if(n==="pay"&&s.local&&!localEligible())return error("Local licensing is unavailable for this address.");
   if(n==="pay"&&!s.agree)return error("Please review the order and check the box before continuing.");
-  const data=await request(n,{id:nonce,answers:fields(),amount:consult?0:quoted});
+  if(n==="pay"&&discountDraft.trim()&&!appliedDiscountCode)return error("Apply or clear the discount code before continuing.");
+  const data=await request(n,{id:nonce,answers:fields(),amount:consult?0:quoted,...(n==="pay"&&appliedDiscountCode?{discountCode:appliedDiscountCode}:{})});
   if(n==="send"){s={state:"",entity:""};step="sent";render();return}
   if(data.paid){location.replace('./business-setup.html?setup=receipt&receipt='+nonce);return}
   // Keep an opaque recovery link in history if the buyer uses Back in Square.
@@ -385,7 +400,7 @@ async function start(){
   return;
  }
  const ready=await request("ready",{consult});
- canBuyAgent=ready.agentPriceCents===AGENT_PRICE*100;canLookupAddress=ready.addressLookup===true;
+ canBuyAgent=ready.agentPriceCents===AGENT_PRICE*100;canLookupAddress=ready.addressLookup===true;discountEnabled=ready.localLicenseDiscountEnabled===true;
  render();
 }
 start().catch(unavailable);
