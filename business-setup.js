@@ -1,0 +1,267 @@
+import {supabase} from './supabase-client.js';
+const root=document.getElementById("setup"),view=root.querySelector("#sh-window");
+const names=["Business registration & filing assistance","Local city and county business licensing"];
+const sections=["Business","Location","Checks","Options","Contact","Review"];
+const yes=["Yes","No","Not sure"], status=["Not started","In progress","Done","Not sure"];
+
+const params=new URL(location.href).searchParams;
+const route=params.get('setup')||'registration';
+const primary=Number(route.startsWith('licensing'));
+const consult=route.endsWith('-consult');
+const receiptId=params.get('receipt');
+let userId, busy=false, step=0, nonce=crypto.randomUUID(), quoted=0;
+let s={reg:!primary,local:!!primary,biz:"",entity:"Not sure",activity:"",owners:"Not sure",manager:"Not sure",start:"",state:"Nevada",address:"",city:"",zip:"",area:"Needs review",place:"Home",rights:"Other or unsure",mail:true,improve:"Not sure",visitors:"Not sure",industry:"Other or unsure",health:"Not sure",board:"Not sure",goods:"Not sure",employees:"Not sure",dba:"Not sure",ein:"Not sure",tax:"Not sure",formed:"Not sure",license:"Not sure",permit:"Not sure",agent:false,reserve:false,method:"Email",contact:"",email:"",phone:"",best:"Any time",scope:"",agree:false,level:"Not sure",hasAgent:"Not sure",locDoc:"Not sure",ffn:"Not sure"};
+const esc=x=>String(x??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const icon=name=>name==='arrow-right'?'→':name==='arrow-left'?'←':name==='check'?'✓':'';
+const btn=(title,action,style="")=>'<button type="button" class="interactive '+style+'" data-go="'+action+'">'+title+'</button>';
+const input=(k,title,placeholder="",type="text")=>'<label class="field">'+title+'<input autocomplete="off" maxlength="600" spellcheck="false" data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'" placeholder="'+esc(placeholder)+'"></label>';
+const area=(k,title,placeholder="")=>'<label class="field">'+title+'<textarea rows="2" maxlength="1200" spellcheck="false" autocomplete="off" data-key="'+k+'" placeholder="'+esc(placeholder)+'">'+esc(s[k])+'</textarea></label>';
+const select=(k,title,choices)=>'<label class="field">'+title+'<select class="interactive" data-key="'+k+'">'+choices.map(v=>'<option '+(s[k]===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select></label>';
+const check=(k,title,hint="")=>'<label class="opt interactive"><input class="interactive" type="checkbox" data-key="'+k+'" '+(s[k]?"checked":"")+'><span>'+title+(hint?'<small>'+hint+'</small>':"")+'</span></label>';
+const note=body=>'<div class="note stack tight">'+body+'</div>',grid=(a,b)=>'<div class="grid">'+a+b+'</div>',details=(title,body)=>'<details><summary class="interactive">'+title+'</summary><div class="stack">'+body+'</div></details>';
+const row=(a,b,c="")=>'<div class="row '+c+'"><span>'+a+'</span><span>'+b+'</span></div>', line='<div class="line"></div>',money=n=>"$"+n;
+const sub=t=>'<p class="small">'+t+'</p>',title=t=>'<h2>'+t+'</h2>',head=(a,b)=>'<div class="stack tight">'+title(a)+sub(b)+'</div>';
+const pair=(a,b)=>'<div class="spread">'+a+b+'</div>';
+const done=t=>'<div class="stack center tight"><div class="circle">'+icon("check")+'</div>'+title(t)+'</div>';
+const price=t=>'<div class="price">'+t+'</div>';
+function contact(){return input("contact","Your full name")+select("method","Best way to reach you",["Email","Text message","Phone call"])+grid(input("email","Email for updates","","email"),input("phone",s.method==="Email"?"Phone (optional)":"Phone number","","tel"))+select("best","Best time to reach you",["Mornings","Afternoons","Evenings","Any time"])}
+function render(){
+const nv=s.state==="Nevada",llc=s.entity==="LLC",newLLC=nv&&llc&&s.formed==="Not started",county=nv&&s.area==="Unincorporated Clark County"&&s.place!=="Still looking"&&s.address.trim()!=="";
+const agent=nv&&["LLC","Corporation","Nonprofit corporation"].includes(s.entity)&&s.hasAgent==="No";
+const extra=agent&&s.agent?70:0,base=(s.reg?50:0)+(s.local?35:0),due=base+extra;
+const filing=newLLC&&s.reg,countyMin=county&&s.level==="$0–$12,000"&&["Design or consulting","Retail"].includes(s.industry),loc=countyMin&&s.local;
+const dba=county&&s.dba==="Yes"&&s.ffn==="Not started",sales=nv&&s.goods==="Yes"&&s.permit==="Not started",reserve=filing&&s.reserve;
+const gov=(filing?225:0)+(nv&&llc&&s.reg&&s.license==="Not started"?200:0)+(s.local&&county?45:0)+(loc?25:0)+(dba?25:0)+(sales?15:0)+(reserve?25:0);
+const renew=(nv&&llc&&s.reg?350:0)+(loc?50:0)+extra;
+const regulated=["Medical or healthcare","Cosmetology or beauty","Real estate","Construction"].includes(s.industry);
+const service=(s.reg&&s.local?"Registration & local licensing":names[s.local?1:0]);
+const whyAgent="An agent receives and forwards legal papers and official notices. Using their address in the agent field can help keep service of legal papers away from home. Other records may still show your address. You still need a real operating location.";
+const priceRows=(s.reg?row("Registration assistance","$50"):"")+(s.local?row("One local application","$35"):"")+(extra?row("Registered agent · first year","$70"):"");
+function fees(){
+let fees="";
+if(filing)fees+=row("Articles of Organization","$75")+row("Initial list of managers or members","$150");
+if(nv&&llc&&s.reg&&s.license==="Not started")fees+=row("State business license","$200");
+if(s.reg&&(!nv||!llc||[s.formed,s.license].some(x=>["In progress","Not sure"].includes(x))))fees+=row("State filing fees","To confirm");
+if(s.local&&county) fees+=row("County application · nonrefundable","$45");
+if(s.local)fees+=row(loc?"Local license · first 6 months":"Local license",loc?"$25 minimum":"To confirm");
+if(dba)fees+=row("Clark County DBA","$25");
+if(sales)fees+=row("Sales tax permit · one location","$15");
+if(reserve)fees+=row("Name reservation","$25");
+const unknown=(s.local&&!loc)||(s.reg&&(!nv||!llc||[s.formed,s.license].some(x=>["In progress","Not sure"].includes(x))))||(s.dba==="Yes"&&!county);
+const renewDetails=(nv&&llc&&s.reg?row("Annual list","$150")+row("State license","$200"):"")+(loc?row("Local minimum · $25 twice a year","$50"):"")+(extra?row("Agent service","$70"):"");
+return '<div class="block stack tight">'+pair('<h3>Government fees · separate</h3>','<b>'+(gov?money(gov)+(unknown?" + TBD":""):unknown?"To confirm":"Review")+'</b>')+sub(county?"Unincorporated Clark County · estimate":"We’ll confirm fees for your location and business type.")+fees+(loc?sub("Assumes the minimum gross-revenue tier. Another local payment may fall in the first year."):"")+sub("We’ll verify your category, existing filings and permits before you pay an agency. Insurance and other permits are excluded.")+'</div>'+(renewDetails?details("Renewal budget · "+money(renew)+(unknown?" + other fees":"")+" per year",renewDetails+row("Monthly set-aside for these items","$"+(renew/12).toFixed(2))+sub("For the services and fees shown, assuming no rate changes. Additional permits and later DBA renewals are separate.")):"");
+}
+quoted=due*100;
+let h="",body="",footer="",rail="";
+if(step===0){
+ h="Your information stays private";
+ body=head(names[primary],consult?"Consultation request · No payment required":"Private business setup · Government fees separate")+
+ note("<b>We never publish your answers on our site.</b>Only authorized Steady Hands staff use your submitted details to prepare your request. Your answers stay in this tab until you submit or continue to Square. Leaving now clears unsent answers.")+
+ sub("Square handles payment separately. We don’t include questionnaire answers in the payment description. Information you authorize us to file with a government agency may become public.")+
+ sub("Please leave out tax ID numbers, passwords and card details. We’ll explain how to provide any required documents securely.")+
+ btn(consult?"Start private consultation":"Start private questionnaire",consult?"consult":1,"solid");
+}else if(step==="consult"){
+ h="Request a consultation";
+ body=sub(names[primary])+area("scope","What would you like help with? (optional)","Leave out sensitive numbers.")+contact()+sub("We’ll contact you to arrange a time. No checkout required.");
+ footer=[0,"Send private request","send"];
+}else if(step==="sent"){
+ h="Request received";body=done("We’ll be in touch")+sub("Your private consultation request has been received. No payment is required.")+btn("Return to portal","exit","solid");
+
+}else if(step>=1&&step<=6){
+ rail='<div class="navrail" aria-label="Questionnaire steps">'+sections.map((x,i)=>'<button type="button" class="interactive '+(i<step?"active":"")+'" data-go="'+(i+1)+'" '+(step===i+1?'aria-current="step"':'')+'><i></i>'+x+'</button>').join("")+'</div>';
+ footer=[step-1,step===5?"Review pricing":step===6?"Continue to checkout":"Continue",step+1];
+ if(step===1){
+ h="Tell us about your business";
+ body=grid(input("biz","Business name or first choice"),select("entity","Business type",["LLC","Sole proprietorship","Partnership","Corporation","Nonprofit corporation","Not sure"]))+area("activity","What do you sell or do for customers?","Example — I bake cakes at home and deliver them.")+sub("A sentence is enough. We’ll use it to check your business category and NAICS code.")+grid(select("industry","Closest category",["Design or consulting","Retail","Food or catering","Pool or spa","Medical or healthcare","Cosmetology or beauty","Real estate","Construction","Other or unsure"]),input("start","Opening date (if known)","","date"))+(llc?grid(select("owners","How many owners?",["One","Two or more","Not sure"]),select("manager","Who will manage the LLC?",["Owner-managed","A separate manager","Not sure"])):"")+select("dba","Will you use a different name with customers?",yes)+(s.dba==="Yes"?grid(input("trade","Public name (DBA)","Example — Silver Sage"),select("ffn","DBA filing",status)):"")+sub("DBA means “doing business as.” You can add one later if you decide to use a different name. Check filing requirements before using it.");
+ }
+ if(step===2){
+ h="Where will you work?";
+ body=note("<b>Why we ask</b>We use your street address to check which city or county issues your license and whether zoning allows your work. A Las Vegas mailing address can fall outside city limits.")+grid(select("state","State",["Nevada","Another state"]),select("place","Business location",["Home","Commercial space","Mobile or online","Still looking"]))+(!nv?input("other","Which state?","State name"):"")+(s.place!=="Still looking"?input("address","Physical address, including unit","Street and unit")+grid(input("city","City"),input("zip","ZIP code"))+sub("Use your actual work base, even for mobile or online work. Clark County doesn’t accept a P.O. box or mailbox as a business location.")+check("mail","My mailing address is the same")+(s.mail?"":input("mailTo","Where should we send business mail?"))+(nv?select("area","Which jurisdiction covers the address?",["Unincorporated Clark County","City of Las Vegas","North Las Vegas","Henderson","Elsewhere in Nevada","Needs review"])+sub("Choose Needs review if unsure. We’ll verify the address and zoning before filing."):"")+grid(select("rights","Do you own or rent?",["I own it","I rent it","Other or unsure"]),select("visitors","Will customers visit?",yes))+(s.rights==="I rent it"?input("landlord","Landlord or property manager","Name, if known"):"")+details("Location documents & renovations",select("locDoc","Can you show permission to use this location?",["I have proof","I need help","Not sure"])+select("improve","Is any construction unfinished?",yes)+sub("We’ll request any lease or supporting documents securely before filing.")):note("You can continue planning. We’ll need an eligible physical location before submitting a local application."));
+ }
+ if(step===3){
+ h="What have you already done?";
+ body=sub("Choose “Done” for steps you’ve handled. We’ll review anything you’re unsure about.")+(s.entity!=="Sole proprietorship"?grid(select("formed","Business registration",status),select("license",nv?"Nevada State Business License":"State license",status)):select("license","State license",status))+grid(select("tax",nv?"Nevada tax registration":"State tax registration",status),select("ein","Do you have an EIN?",yes))+sub("A filing may require an EIN or an individual tax ID. Don’t enter any tax ID numbers here. We’ll explain secure next steps if needed.")+grid(select("goods","Will you sell physical goods?",yes),select("employees","Will you have employees?",yes))+(s.goods==="Yes"?select("permit","Sales tax permit",status):"")+grid(select("health","Do you need a health permit?",yes),select("board","Do you need a professional license?",yes))+sub("Food, pools and spas may need health review. Medical, cosmetology, construction and real estate work can require board approval.")+((s.health==="Yes"||["Food or catering","Pool or spa"].includes(s.industry))?select("healthStatus","Health permit or application",["Not sure",...status.slice(0,3)]):"")+((regulated||s.board==="Yes")?select("boardStatus","Professional board approval",["Not sure",...status.slice(0,3)]):"")+(county?select("level","Estimated sales in six months",["$0–$12,000","Over $12,000","Not sure"])+sub("Some county license fees depend on gross sales. We’ll confirm the correct fee schedule."):"");
+ }
+ if(step===4){
+ h="Choose what you’d like us to handle";
+ body=check("reg","Business registration · $50","One business. We’ll review your state filing details and help prepare your paperwork.")+check("local","Local licensing · $35","One city or county application. Includes checking jurisdiction, zoning and license category.")+(nv&&["LLC","Corporation","Nonprofit corporation"].includes(s.entity)?select("hasAgent","Do you already have a registered agent?",yes)+(agent?check("agent","Add a Nevada registered agent · $70/year","Optional paid service. The first year is included in today’s total only if selected.")+sub(whyAgent)+(extra?"":sub("You can serve as your own agent if eligible, or arrange another agent before filing.")):s.hasAgent==="Not sure"?note("We’ll check your agent status before suggesting any paid service."):""):"")+(filing?check("reserve","Reserve my name before filing · $25","Optional Nevada fee, paid separately. Skip this if you’re ready to file right away."):"")+note(row("Steady Hands total today",money(due),"total")+sub("Government fees are estimated separately on the review screen."))+(s.local&&s.license!=="Done"&&!s.reg?sub("You can handle the state steps yourself. We’ll check that prerequisites are in place before submitting the local application."):"");
+ }
+ if(step===5){
+ h="How can we reach you?";
+ body=head("Your contact details","We’ll use these to request anything missing and share filing updates.")+contact()+area("notes","Anything else we should know? (optional)","No tax IDs, passwords or payment information.")+note("<b>What happens next?</b>We’ll review your answers, confirm fees and request any documents or signatures securely. Once you approve, we’ll submit where authorized or guide you through any steps you must complete yourself.");
+ }
+ if(step===6){
+ h="Review your order";
+ body=pair('<div class="wrap"><h3>'+esc(s.biz||"Business name pending")+'</h3>'+sub(esc(s.entity)+" · "+esc(s.state)+(nv&&s.place!=="Still looking"?" · "+esc(s.area):""))+'</div>',btn("Edit",1,"link"))+
+ details("Review your answers",'<div class="wrap">'+esc(s.activity)+'</div>'+row("Operating location",s.place==="Still looking"?"Pending":esc(s.address)+", "+esc(s.city)+" "+esc(s.zip))+row("DBA",s.dba==="Yes"?esc(s.trade||"Pending"):s.dba)+row("State license",s.license)+row("Tax registration",s.tax)+row("EIN on hand",s.ein)+row("Health permit needed",s.health)+row("Professional license needed",s.board)+row("Contact",esc(s.contact))+row(esc(s.method),esc(s.method==="Email"?s.email:s.phone))+pair(btn("Edit location",2,"link"),btn("Edit contact",5,"link")))+note(pair("<h3>Steady Hands</h3>",btn("Edit services",4,"link"))+priceRows+line+row("Due today",money(due),"total"))+fees()+details("What happens after checkout?",sub("We’ll confirm the details and ask you to approve the final documents and agency charges. We’ll let you know whether to expect an email, portal update or mailed copy. Your agent forwards legal notices served on the business.")+(s.local&&county?sub("Clark County asks for submission within 30 days of opening, with construction and tenant improvements complete. If you’re already open, tell us right away."):""));
+ }
+
+}else if(step===7){
+ h="Checkout";
+ body=head("Order summary",service)+priceRows+line+row("Due today",money(due)+".00","total")+
+ sub("Government fees are separate."+(extra?" The first year of agent service is included. Renewal is $70 per year, billed separately. No automatic renewal.":""))+
+ note("<b>Pay securely with Square</b>We save your private request when you continue. Enter payment information only on Square.")+
+ details("Service terms",sub("You are purchasing filing assistance. We’ll confirm fees and obtain any agreements, signatures and approval before filing. Only the agency can approve an application. This payment does not authorize submission to an agency."))+
+ check("agree","I’ve reviewed this order and understand that government fees are separate.");
+ footer=[6,"Continue to Square · "+money(due),"pay"];
+}
+shell(h,rail+body,footer);
+}
+function shell(h,body,footer){
+ view.innerHTML='<div class="panel"><div class="top"><h1 tabindex="-1">'+h+'</h1>'+btn("Close","exit","link")+'</div><div class="pad stack">'+body+'</div><div class="alert" role="alert" hidden></div>'+(footer?'<div class="bottom">'+btn("← Back",footer[0])+btn(footer[1],footer[2],"solid")+'</div>':"")+'</div>';
+}
+function error(message){const out=view.querySelector(".alert");if(out){out.textContent=message;out.hidden=false;out.scrollIntoView({block:"nearest"})}}
+function unavailable(){
+ shell("Private setup is unavailable",sub("We couldn’t connect to private intake. No answers are being collected here. Please try again later.")+btn("Try again","reload","solid"));
+}
+function login(){
+ const target=new URL('./login.html',location.href);
+ target.searchParams.set('setup',route);
+ if(route==='receipt'&&receiptId)target.searchParams.set('receipt',receiptId);
+ location.replace(target.href);
+}
+function clearPrivate(){
+ s={};view.replaceChildren();
+}
+window.addEventListener('pagehide',clearPrivate);
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+function checkAccount(session){
+ if(userId&&session?.user?.id!==userId){clearPrivate();location.reload();return false}
+ return true;
+}
+supabase.auth.onAuthStateChange((event,session)=>{
+ if(event==='SIGNED_OUT'||event==='SIGNED_IN')checkAccount(session);
+});
+async function request(action,params={}){
+ const {data:{session}}=await supabase.auth.getSession();
+ if(!session||!checkAccount(session))throw Error('session');
+ const {data,error}=await supabase.functions.invoke('business-setup',{
+  headers:{Authorization:'Bearer '+session.access_token},
+  body:{action,...params}
+ });
+ if(error||!data?.ok)throw Error('request');
+ return data;
+}
+function square(url){
+ const target=new URL(url);
+ if(target.protocol!=='https:'||!/(^|\.)(square\.link|squareup\.com|squareupsandbox\.com)$/.test(target.hostname))throw Error('checkout');
+ location.assign(target.href);
+}
+function receipt(data){
+ if(!data.paid){
+  shell("Waiting for payment confirmation",note("Please don’t pay twice. If you’ve already paid, check again in a moment. Save this page to return to your order.")+
+  btn("Check payment","verify","solid")+(data.url?btn("Return to existing Square checkout","resume"):""));return;
+ }
+ const addon=data.kind==='ein';
+ shell("Order complete",done("Payment confirmed")+row(addon?"EIN assistance":"Business setup services",money(data.amount/100),"total")+
+ (addon?sub("Your $10 customer discount was applied."):"")+
+ note("<b>What happens next?</b>We’ll review your details and contact you about any documents, signatures and government fees. Your order is paid. Applications still need review and approval.")+
+ (!addon&&data.offer?'<div class="block stack"><div class="eyebrow">Customer discount · Save $10</div>'+title("Need help with your EIN?")+
+ sub("We can help you prepare your federal tax ID application. Applying directly with the IRS is free.")+
+ row("EIN assistance","<s>$35</s> &nbsp;$25 one time")+btn("Review EIN assistance","offer","solid")+btn("No thanks, I’m ready","next","link")+'</div>':btn("View next steps","next","solid"))+
+ details("Payment receipt",row("Order reference",esc(data.id))+row("Paid through Square",money(data.amount/100))+sub("This receipt excludes government charges.")));
+}
+function validate(){
+ if(!s.reg&&!s.local)return [4,"Choose at least one service."];
+ if(!consult){
+  if(!s.biz.trim()||!s.activity.trim())return [1,"Add a business name and a short description."];
+  if(s.dba==="Yes"&&!s.trade?.trim())return [1,"Enter the name you’ll use with customers."];
+  if(s.state==="Another state"&&!s.other?.trim())return [2,"Enter the state where you work."];
+  if(s.place!=="Still looking"&&(!s.address.trim()||!s.city.trim()||!s.zip.trim()||(!s.mail&&!s.mailTo?.trim())))return [2,"Complete your location and mailing address or choose Still looking."];
+ }
+ if(!s.contact.trim()||!/^\S+@\S+\.\S+$/.test(s.email.trim())||(s.method!=="Email"&&!s.phone.trim()))return [consult?"consult":5,"Enter your name, valid email and a phone number for calls or texts."];
+}
+function fields(){
+ const result=consult?Object.fromEntries(['reg','local','contact','email','method','phone','scope','best'].map(k=>[k,s[k]])):{...s};
+ if(!consult){
+  delete result.scope;
+  if(s.dba!=="Yes"){delete result.trade;delete result.ffn}
+  if(s.mail)delete result.mailTo;
+  if(s.rights!=="I rent it")delete result.landlord;
+  if(s.place==="Still looking")for(const k of ['address','city','zip','area','rights','mailTo','landlord','locDoc','visitors','improve','mail'])delete result[k];
+  if(s.state==="Nevada")delete result.other;else delete result.area;
+  if(s.entity!=="LLC"){delete result.owners;delete result.manager}
+  if(s.goods!=="Yes")delete result.permit;
+ }
+ return result;
+}
+view.addEventListener("input",e=>{
+ const el=e.target,k=el.dataset.key;if(!k||busy)return;
+ s[k]=el.type==="checkbox"?el.checked:el.value;
+ if(["address","city","zip","state","place"].includes(k))s.area="Needs review";
+ if(k==="industry"){s.healthStatus="Not sure";s.boardStatus="Not sure"}
+ if(k!=="agree"){s.agree=false;nonce=crypto.randomUUID()}
+});
+view.addEventListener("change",e=>{
+ const el=e.target,k=el.dataset.key;if(!k||busy)return;
+ if(["hasAgent","state","entity"].includes(k))s.agent=false;
+ if(["formed","reg","state","entity"].includes(k))s.reserve=false;
+ if(["address","city","zip"].includes(k)){const a=view.querySelector('[data-key="area"]');if(a)a.value=s.area;return}
+ if((el.tagName==="SELECT"||el.type==="checkbox")&&k!=="agree"){
+  const open=Array.from(view.querySelectorAll("details")).map(d=>d.open);
+  render();view.querySelectorAll("details").forEach((d,i)=>{if(open[i])d.open=true});
+  view.querySelector('[data-key="'+k+'"]')?.focus({preventScroll:true});
+ }
+});
+async function handle(n){
+ if(n==="exit"){clearPrivate();location.replace("./index.html");return}
+ if(n==="reload"){location.reload();return}
+ if(n==="verify"||n==="resume"){
+  const data=await request("status",{id:receiptId});
+  if(n==="resume"&&!data.paid&&data.url)square(data.url);else receipt(data);
+  return;
+ }
+ if(n==="offer"){
+  shell("Add EIN assistance?",head("Your $10 discount is applied","Only the additional service is being purchased. We’ll obtain any required authorization before applying.")+row("EIN assistance","$35")+row("Customer discount","−$10","ok")+row("IRS fee","$0")+line+row("Additional payment","$25","total")+btn("Continue to Square · $25","ein","solid")+btn("Back to order","verify"));return;
+ }
+ if(n==="ein"){
+  const data=await request("ein",{id:receiptId});
+  if(data.paid)receipt(data);else square(data.url);return;
+ }
+ if(n==="next"){
+  shell("Your next steps",row("Order paid","✓ Done","ok")+row("Review and document check","Pending")+row("Your approval","Pending")+row("Filing","Not submitted")+note("We’ll confirm any permits, tax registrations or other requirements and explain how the agency delivers your documents. Your registered agent receives legal notices served on the business.")+btn("Back to receipt","verify")+btn("Return to portal","exit","solid"));return;
+ }
+ if([6,7,"send","pay"].includes(n)){
+  const issue=validate();
+  if(issue){step=issue[0];render();error(issue[1]);return}
+ }
+ if(n==="pay"||n==="send"){
+  if(n==="pay"&&!s.agree)return error("Please review the order and check the box before continuing.");
+  const data=await request(n,{id:nonce,answers:fields(),amount:consult?0:quoted});
+  if(n==="send"){s={state:"",entity:""};step="sent";render();return}
+  if(data.paid){location.replace('./business-setup.html?setup=receipt&receipt='+nonce);return}
+  // Keep an opaque recovery link in history if the buyer uses Back in Square.
+  history.replaceState(null,"","./business-setup.html?setup=receipt&receipt="+nonce);
+  square(data.url);return;
+ }
+ if(n===5&&!s.reg&&!s.local){step=4;render();error("Choose at least one service.");return}
+ step=n;render();
+}
+view.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-go]");if(!b||busy)return;
+ let n=b.dataset.go;if(/^\d+$/.test(n))n=Number(n);
+ busy=true;view.inert=true;view.setAttribute("aria-busy","true");
+ const old=b.innerText;
+ if(["pay","send","ein","verify","resume"].includes(n))b.innerText="Please wait…";
+ try{await handle(n)}
+ catch{error("We couldn’t confirm the request. Check your connection and retry. If you paid, check your receipt before starting a new order.")}
+ finally{
+  busy=false;view.inert=false;view.removeAttribute("aria-busy");
+  if(b.isConnected)b.innerText=old;
+  else if(view.querySelector('.alert')?.hidden){view.querySelector('h1')?.focus();window.scrollTo(0,0)}
+ }
+});
+async function start(){
+ if(window.top!==window.self||location.protocol!=="https:")return unavailable();
+ const {data,error}=await supabase.auth.getUser();
+ if(error||!data.user||data.user.is_anonymous)return login();
+ userId=data.user.id;
+ if(route==="receipt"){
+  try{receipt(await request("status",{id:receiptId}))}
+  catch{shell("Payment status unavailable",sub("Make sure you’re signed in to the account that placed this order. Please don’t pay again.")+btn("Check again","reload","solid"))}
+  return;
+ }
+ await request("ready",{consult});
+ render();
+}
+start().catch(unavailable);
