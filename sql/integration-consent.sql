@@ -1,6 +1,13 @@
 -- Run once on the portal project after the existing email and Square setup.
 -- Existing grants stay usable. No acceptance is invented for a legacy connection.
 begin;
+-- Use the portal database, never the separate reservations database.
+alter table public.portal_square_oauth_states
+  add column if not exists expected_merchant_id text,
+  add column if not exists expected_connected_at timestamptz;
+alter table public.portal_square_merchant_connections
+  add column if not exists vd_refresh_lock_id uuid,
+  add column if not exists vd_refresh_lock_until timestamptz;
 create table if not exists public.portal_integration_acceptances (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,

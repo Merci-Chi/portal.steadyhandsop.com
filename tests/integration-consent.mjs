@@ -6,6 +6,8 @@ const origin = "https://portal.steadyhandsop.com";
 const functions = {},
   notices = {},
   receipts = [];
+let connection = null,
+  pending = null;
 let owner = true,
   role = "ADMIN",
   relayCalls = 0;
@@ -46,6 +48,7 @@ const db = {
       },
       insert(v) {
         opts.v = v;
+        if (table === "portal_square_oauth_states") pending = v;
         if (table === "portal_integration_acceptances") receipts.push(v);
         return q;
       },
@@ -53,6 +56,8 @@ const db = {
         return { data: { id: "receipt" } };
       },
       async maybeSingle() {
+        if (table === "portal_square_merchant_connections")
+          return { data: connection };
         return {
           data:
             table === "portal_website_projects" && owner
@@ -184,3 +189,39 @@ assert.equal(receipts.length, 5);
 assert.equal(relayCalls, 1);
 assert(!JSON.stringify(receipts).includes("test-only"));
 console.log("Consent, provider, scope, owner, version and relay checks passed");
+
+connection = {
+  merchant_id: "test",
+  user_id: "owner",
+  environment: "production",
+  connected_at: "2026-12-01T00:00:00Z",
+};
+const consent = {
+  provider: "square",
+  version: "1.0",
+  projectId,
+  terms: true,
+  authority: true,
+  privacy: true,
+  payments: true,
+};
+await post("square", "reauthorize", {}, 428);
+await post(
+  "square",
+  "reauthorize",
+  { consent: { ...consent, payments: false } },
+  428,
+);
+assert.equal(receipts.length, 5);
+const checkout = await post("square", "reauthorize", { consent });
+assert.equal(pending.expected_merchant_id, connection.merchant_id);
+assert.equal(pending.expected_connected_at, connection.connected_at);
+assert.equal(pending.acceptance_id, "receipt");
+assert.equal(
+  new URL(checkout.authorizationUrl).searchParams.get("scope"),
+  "MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE ORDERS_READ ORDERS_WRITE",
+);
+assert.match(receipts.at(-1).disclosure.permissions.join(" "), /update orders/);
+console.log(
+  "Square reauthorization requires fresh consent and preserves the original merchant.",
+);
