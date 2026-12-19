@@ -13,6 +13,15 @@ const AGENT_PRICE=90;
 let canBuyAgent=false,canLookupAddress=false,lookupOptIn=false,lookupTimer,lookupSequence=0,lookupSession=crypto.randomUUID(),addressResults=[];
 const states="Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|American Samoa|Guam|Northern Mariana Islands|Puerto Rico|U.S. Virgin Islands".split("|");
 let governmentPayment="Steady Hands handles approved fees";
+const AGREEMENT_VERSION="2026-12-18.1";
+const WEBSITE_POLICY_VERSION="1.0 · Dec 18, 2026";
+let agreementBackend=false, acceptance={privacy:false,terms:false,service:false,electronic:false,signature:"",signedAt:""};
+const signatureValid=()=>acceptance.signature.trim().length>=2&&acceptance.signature.trim().length<=120&&!/[\r\n\x00-\x1f]/.test(acceptance.signature);
+const agreementComplete=()=>acceptance.privacy&&acceptance.terms&&acceptance.service&&acceptance.electronic&&signatureValid();
+const agreementCurrent=()=>agreementComplete()&&acceptance.signedAt&&Date.now()-Date.parse(acceptance.signedAt)<24*3600000;
+const agreementCheckbox=(key,label)=>'<label class="opt interactive"><input type="checkbox" data-policy-key="'+key+'" '+(acceptance[key]?"checked":"")+' required><span>'+label+'&nbsp;<span aria-label="required" class="required-mark">*</span></span></label>';
+const policyLink=(label,url)=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a>';
+const completionPacket="<b>Your completed filing package</b>After the requested filings are completed, we’ll provide copies of filings and agency-issued documents we receive, payment receipts, and instructions for next steps and access to business or agency accounts we set up for you, where permitted. We’ll transfer account access through a secure process, not send passwords through ordinary email. Agency approval and document delivery times vary.";
 let discountEnabled=false, discountDraft="", appliedDiscountCode="";
 const livePayment="Use my card during a live filing appointment";
 let userId, busy=false, step=0, nonce=crypto.randomUUID(), quoted=0;
@@ -152,12 +161,21 @@ return '<div class="block stack tight">'+pair('<h3>Government fees · separate</
 quoted=due*100;
 let h="",body="",footer="",rail="";
 if(step===0){
- h="Your information stays private";
+ h="Privacy, security & agreements";
  body=head(names[primary],consult?"Consultation request · No payment required":"Private business setup · Government fees separate")+
- note("<b>We never publish your answers on our site.</b>Only authorized Steady Hands staff use your submitted details to prepare your request. Your answers stay in this tab until you submit or continue to Square, except the optional street-address lookup if you enable it. Leaving now clears unsent answers.")+
- sub("Square handles payment separately. We don’t include questionnaire answers in the payment description. Information you authorize us to file with a government agency may become public.")+
- sub("Please leave out tax ID numbers, passwords and card details. We’ll explain how to provide any required documents securely.")+
- btn(consult?"Start private consultation":"Start private questionnaire",consult?"consult":1,"solid");
+ note("<b>How we protect your information</b>We use HTTPS, a signed-in client portal and restricted account access. Only authorized personnel and service providers with a business need may use your information for your requested service. Answers remain in this tab until submitted, apart from optional address lookup when enabled. We do not publish your questionnaire answers; approved government filings may become public records. No electronic system is completely secure.")+
+ note("<b>PCI DSS and payment security</b>Payments for Steady Hands services are processed separately by Square, which maintains PCI certification for its payment platform. This questionnaire does not collect or store full card numbers or card security codes. We receive payment references and status for reconciliation. Do not enter Social Security numbers, passwords, or payment credentials here or send them by ordinary email or text. If sensitive identification is required, we will arrange the appropriate secure process.")+
+ '<div class="block stack tight"><h3>Review and acknowledge</h3>'+
+ sub(policyLink("Privacy Policy", "https://steadyhandsop.com/privacy-policy.html#website")+" · "+WEBSITE_POLICY_VERSION)+
+ sub(policyLink("Terms & Conditions","https://steadyhandsop.com/terms-and-conditions.html#website")+" · "+WEBSITE_POLICY_VERSION)+
+ sub(policyLink("Square Privacy Notice","https://squareup.com/us/en/legal/general/privacy-no-account"))+
+ agreementCheckbox("privacy","I have read and acknowledge the Privacy Policy and understand how my information is used.")+
+ agreementCheckbox("terms","I have read and agree to the Terms &amp; Conditions.")+
+ agreementCheckbox("service",consult?"I understand this consultation does not authorize any purchase, agency filing or payment.":"I understand filing assistance is separate from government fees, agency approval is not guaranteed, and each filing or additional charge requires my approval.")+
+ agreementCheckbox("electronic","I consent to electronic records and intend my typed name to be my electronic signature.")+
+ '<label class="field"><span class="field-title">Electronic signature · full legal name&nbsp;<span aria-label="required" class="required-mark">*</span></span><input data-policy-signature type="text" maxlength="120" autocomplete="name" value="'+esc(acceptance.signature)+'" placeholder="First and last name"></label>'+
+ sub("Your acknowledgments and signature are included with your submitted request. You may close this page without submitting.")+'</div>'+
+ '<button type="button" class="interactive solid" data-go="begin" '+(agreementComplete()?"":"disabled")+'>'+ (consult?"Sign and start consultation":"Sign and start questionnaire")+'</button>';
 }else if(step==="consult"){
  h="Request a consultation";
  body=sub(names[primary])+area("scope","What would you like help with? (optional)","Leave out sensitive numbers.")+contact()+sub("We’ll contact you to arrange a time. No checkout required.");
@@ -203,7 +221,7 @@ if(step===0){
  sub("Government fees are separate."+(extra?" The first year of agent service is included. Renewal is $90 per year, billed separately. No automatic renewal.":""))+
  note("<b>Private &amp; sensitive information</b>Government filings may require your Social Security number or identity documents. We will confirm what is needed and arrange a private process for required information only. Do not enter an SSN, card number, or security code in this form, notes, email or text. If paying with your own card, enter it directly on the government agency’s payment page during your filing appointment.")+
  note("<b>Pay securely with Square</b>We save your private request when you continue. Enter payment information for Steady Hands services only on Square.")+
- details("Service terms",sub("You are purchasing filing assistance. We’ll confirm fees and obtain any agreements, signatures and approval before filing. Only the agency can approve an application. This payment does not authorize submission to an agency."))+
+ note(completionPacket)+details("Service terms",sub("You are purchasing filing assistance. We’ll confirm fees and obtain any agreements, signatures and approval before filing. Only the agency can approve an application. This payment does not authorize submission to an agency."))+
  check("agree",governmentPayment==="Steady Hands handles approved fees"?"I understand the sensitive information notice and request Steady Hands to handle government payments after I approve the final fees. Today’s payment covers services only.":governmentPayment===livePayment?"I understand the sensitive information notice and request assistance while I pay government fees using my own card on the agency’s payment page. Today’s payment covers services only.":"I understand the sensitive information notice and am responsible for paying government fees separately.");
  footer=[6,"Continue to Square · "+money(due),"pay"];
 }
@@ -223,7 +241,7 @@ function login(){
  location.replace(target.href);
 }
 function clearPrivate(){
- cancelLookup();lookupOptIn=false;discountDraft="";appliedDiscountCode="";
+ cancelLookup();lookupOptIn=false;discountDraft="";appliedDiscountCode="";acceptance={privacy:false,terms:false,service:false,electronic:false,signature:"",signedAt:""};
  s={};view.replaceChildren();
 }
 window.addEventListener('pagehide',clearPrivate);
@@ -258,13 +276,14 @@ function receipt(data){
  const addon=data.kind==='ein';
  shell("Order complete",done("Payment confirmed")+row(addon?"EIN assistance":"Business setup services",money(data.amount/100),"total")+
  (addon?sub("Your $10 customer discount was applied."):"")+
- note("<b>What happens next?</b>We’ll review your details and contact you about any documents, signatures and government fees. Your order is paid. Applications still need review and approval.")+
+ note("<b>What happens next?</b>We’ll review your details and contact you about any documents, signatures and government fees. Your order is paid. Applications still need review and approval.")+note(completionPacket)+
  (!addon&&data.offer?'<div class="block stack"><div class="eyebrow">Customer discount · Save $10</div>'+title("Need help with your EIN?")+
  sub("We can help you prepare your federal tax ID application. Applying directly with the IRS is free.")+
  row("EIN assistance","<s>$35</s> &nbsp;$25 one time")+btn("Review EIN assistance","offer","solid")+btn("No thanks, I’m ready","next","link")+'</div>':btn("View next steps","next","solid"))+
  details("Payment receipt",row("Order reference",esc(data.id))+row("Paid through Square",money(data.amount/100))+sub("This receipt excludes government charges.")));
 }
 function validate(){
+ if(!agreementCurrent())return [0,"Please review the policies and sign the acknowledgments before submitting."];
  if(!consult&&s.local&&!localEligible())return [2,"Local licensing is limited to eligible Las Vegas Valley addresses. Please check your location."];
  if(!s.reg&&!s.local)return [4,"Choose at least one service."];
  if(!consult){
@@ -277,9 +296,12 @@ function validate(){
 }
 function fields(){
  const result=consult?Object.fromEntries(['reg','local','contact','email','method','phone','scope','best'].map(k=>[k,s[k]])):{...s};
+ const agreementLog="Electronic signature: "+acceptance.signature.trim()+"; accepted "+acceptance.signedAt+"; privacy v1.0 acknowledged; terms v1.0 accepted; service disclosure and electronic records accepted; agreement "+AGREEMENT_VERSION+".\n";
+ if(!agreementBackend&&consult)result.scope=(agreementLog+(result.scope||"")).slice(0,1200);
  if(!consult){
   delete result.scope;
-  result.notes=("Government payment preference: "+governmentPayment+".\n"+(result.notes||"")).slice(0,1200);
+  result.notes=(!agreementBackend?agreementLog:"")+"Government payment preference: "+governmentPayment+".\n"+(result.notes||"");
+  result.notes=result.notes.slice(0,1200);
   if(s.dba!=="Yes"){delete result.trade;delete result.ffn}
   if(s.mail)delete result.mailTo;
   if(s.rights!=="I rent it")delete result.landlord;
@@ -290,7 +312,10 @@ function fields(){
  }
  return result;
 }
+function updateAgreementGate(){const b=view.querySelector('[data-go="begin"]');if(b)b.disabled=!agreementComplete()}
 view.addEventListener("input",e=>{
+ if(!busy&&e.target.matches("[data-policy-signature]")){acceptance.signature=e.target.value;acceptance.signedAt="";updateAgreementGate();return;}
+ if(!busy&&e.target.matches("[data-policy-key]")){const key=e.target.dataset.policyKey;if(["privacy","terms","service","electronic"].includes(key)){acceptance[key]=e.target.checked;acceptance.signedAt="";updateAgreementGate();}return;}
  if(e.target.matches("[data-discount-code]")&&!busy){discountDraft=e.target.value;return}
  const el=e.target,k=el.dataset.key;if(!k||busy)return;
  if(k==="phone"||k==="zip"){
@@ -330,6 +355,10 @@ view.addEventListener("change",e=>{
  }
 });
 async function handle(n){
+ if(n==="begin"){
+  if(!agreementComplete())return error("Review each agreement and enter your full legal name.");
+  acceptance.signedAt=new Date().toISOString();nonce=crypto.randomUUID();step=consult?"consult":1;render();return;
+ }
  if(n==="exit"){clearPrivate();location.replace("./index.html");return}
  if(n==="reload"){location.reload();return}
  if(n==="apply-discount"){
@@ -352,7 +381,7 @@ async function handle(n){
   if(data.paid)receipt(data);else square(data.url);return;
  }
  if(n==="next"){
-  shell("Your next steps",row("Order paid","✓ Done","ok")+row("Review and document check","Pending")+row("Your approval","Pending")+row("Filing","Not submitted")+note("We’ll confirm any permits, tax registrations or other requirements and explain how the agency delivers your documents. Your registered agent receives legal notices served on the business.")+btn("Back to receipt","verify")+btn("Return to portal","exit","solid"));return;
+  shell("Your next steps",row("Order paid","✓ Done","ok")+row("Review and document check","Pending")+row("Your approval","Pending")+row("Filing","Not submitted")+note("We’ll confirm any permits, tax registrations or other requirements and explain how the agency delivers your documents. Your registered agent receives legal notices served on the business.")+note(completionPacket)+btn("Back to receipt","verify")+btn("Return to portal","exit","solid"));return;
  }
  if(typeof step==="number"&&typeof n==="number"&&n>step&&step===2&&s.place!=="Still looking"&&(!s.address.trim()||poBox(s.address)||!s.city.trim()||!validZip(s.zip)||!states.includes(s.state)||(!s.mail&&!s.mailTo?.trim())))return error("Enter a physical street address, city, state and a valid 5- or 9-digit ZIP code.");
  if([6,7,"send","pay"].includes(n)){
@@ -363,7 +392,7 @@ async function handle(n){
  if(n==="pay"&&s.local&&!localEligible())return error("Local licensing is unavailable for this address.");
   if(n==="pay"&&!s.agree)return error("Please review the order and check the box before continuing.");
   if(n==="pay"&&discountDraft.trim()&&!appliedDiscountCode)return error("Apply or clear the discount code before continuing.");
-  const data=await request(n,{id:nonce,answers:fields(),amount:consult?0:quoted,...(n==="pay"&&appliedDiscountCode?{discountCode:appliedDiscountCode}:{})});
+  const data=await request(n,{id:nonce,answers:fields(),amount:consult?0:quoted,...(agreementBackend?{agreement:{...acceptance,version:AGREEMENT_VERSION}}:{}),...(n==="pay"&&appliedDiscountCode?{discountCode:appliedDiscountCode}:{})});
   if(n==="send"){s={state:"",entity:""};step="sent";render();return}
   if(data.paid){location.replace('./business-setup.html?setup=receipt&receipt='+nonce);return}
   // Keep an opaque recovery link in history if the buyer uses Back in Square.
@@ -400,7 +429,7 @@ async function start(){
   return;
  }
  const ready=await request("ready",{consult});
- canBuyAgent=ready.agentPriceCents===AGENT_PRICE*100;canLookupAddress=ready.addressLookup===true;discountEnabled=ready.localLicenseDiscountEnabled===true;
+ canBuyAgent=ready.agentPriceCents===AGENT_PRICE*100;canLookupAddress=ready.addressLookup===true;discountEnabled=ready.localLicenseDiscountEnabled===true;agreementBackend=ready.agreementVersion===AGREEMENT_VERSION;
  render();
 }
 start().catch(unavailable);
