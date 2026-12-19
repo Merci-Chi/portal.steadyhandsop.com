@@ -9,17 +9,28 @@ const route=params.get('setup')||'registration';
 const primary=Number(route.startsWith('licensing'));
 const consult=route.endsWith('-consult');
 const receiptId=params.get('receipt');
+const AGENT_PRICE=90;
+let canBuyAgent=false,canLookupAddress=false,lookupOptIn=false,lookupTimer,lookupSequence=0,lookupSession=crypto.randomUUID(),addressResults=[];
+const states="Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|American Samoa|Guam|Northern Mariana Islands|Puerto Rico|U.S. Virgin Islands".split("|");
 let governmentPayment="Steady Hands handles approved fees";
 let userId, busy=false, step=0, nonce=crypto.randomUUID(), quoted=0;
 let s={reg:!primary,local:!!primary,biz:"",entity:"Not sure",activity:"",owners:"Not sure",manager:"Not sure",start:"",state:"Nevada",address:"",city:"",zip:"",area:"Needs review",place:"Home",rights:"Other or unsure",mail:true,improve:"Not sure",visitors:"Not sure",industry:"Not sure — help me identify my category",health:"Not sure",board:"Not sure",goods:"Not sure",employees:"Not sure",dba:"Not sure",ein:"Not sure",tax:"Not sure",formed:"Not sure",license:"Not sure",permit:"Not sure",agent:false,reserve:false,method:"Email",contact:"",email:"",phone:"",best:"Any time",scope:"",agree:false,level:"Not sure",hasAgent:"Not sure",locDoc:"Not sure",ffn:"Not sure"};
 const esc=x=>String(x??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const icon=name=>name==='arrow-right'?'→':name==='arrow-left'?'←':name==='check'?'✓':'';
 const btn=(title,action,style="")=>'<button type="button" class="interactive '+style+'" data-go="'+action+'">'+title+'</button>';
-const requiredField=k=>["contact","email","method","agree"].includes(k)||(k==="phone"&&s.method!=="Email")||(!consult&&(["biz","activity","entity","state","place"].includes(k)||(k==="trade"&&s.dba==="Yes")||(k==="other"&&s.state==="Another state")||(["address","city","zip"].includes(k)&&s.place!=="Still looking")||(k==="mailTo"&&s.place!=="Still looking"&&!s.mail)));
-const fieldTitle=(k,title)=>'<span class="field-title">'+title+(requiredField(k)?'&nbsp;<span aria-label="required" style="color:#b42318">*</span>':'')+'</span>';
-const input=(k,title,placeholder="",type="text")=>'<label class="field">'+fieldTitle(k,title)+'<input autocomplete="off" maxlength="600" spellcheck="false" data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'" placeholder="'+esc(placeholder)+'"></label>';
+const requiredField=k=>["contact","email","method","agree"].includes(k)||(k==="phone"&&s.method!=="Email")||(!consult&&(["biz","activity","entity","state","place"].includes(k)||(k==="trade"&&s.dba==="Yes")||(["address","city","zip"].includes(k)&&s.place!=="Still looking")||(k==="mailTo"&&s.place!=="Still looking"&&!s.mail)));
+const fieldTitle=(k,title)=>'<span class="field-title">'+title+(requiredField(k)?'&nbsp;<span aria-label="required" class="required-mark">*</span>':'')+'</span>';
+const fieldAttributes={
+ address:'autocomplete="address-line1" maxlength="180" aria-describedby="address-help"',
+ city:'autocomplete="address-level2" maxlength="100"',
+ zip:'autocomplete="postal-code" inputmode="numeric"',
+ phone:'autocomplete="tel" inputmode="numeric"',
+ email:'autocomplete="email" maxlength="254" autocapitalize="none"',
+ contact:'autocomplete="name" maxlength="120"'
+};
+const input=(k,title,placeholder="",type="text")=>'<label class="field">'+fieldTitle(k,title)+'<input '+(fieldAttributes[k]||'autocomplete="off" maxlength="600"')+' spellcheck="false" data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'" placeholder="'+esc(placeholder)+'"></label>';
 const area=(k,title,placeholder="")=>'<label class="field">'+fieldTitle(k,title)+'<textarea rows="2" maxlength="1200" spellcheck="false" autocomplete="off" data-key="'+k+'" placeholder="'+esc(placeholder)+'">'+esc(s[k])+'</textarea></label>';
-const select=(k,title,choices)=>'<label class="field">'+fieldTitle(k,title)+'<select class="interactive" data-key="'+k+'">'+choices.map(v=>'<option '+(s[k]===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select></label>';
+const select=(k,title,choices)=>'<label class="field">'+fieldTitle(k,title)+'<select class="interactive" '+(k==="state"?'autocomplete="address-level1"':"")+' data-key="'+k+'">'+choices.map(v=>'<option '+(s[k]===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select></label>';
 const check=(k,title,hint="")=>'<label class="opt interactive"><input class="interactive" type="checkbox" data-key="'+k+'" '+(s[k]?"checked":"")+'><span>'+fieldTitle(k,title)+(hint?'<small>'+hint+'</small>':"")+'</span></label>';
 const note=body=>'<div class="note stack tight">'+body+'</div>',grid=(a,b)=>'<div class="grid">'+a+b+'</div>',details=(title,body)=>'<details><summary class="interactive">'+title+'</summary><div class="stack">'+body+'</div></details>';
 const row=(a,b,c="")=>'<div class="row '+c+'"><span>'+a+'</span><span>'+b+'</span></div>', line='<div class="line"></div>',money=n=>"$"+n;
@@ -27,24 +38,97 @@ const sub=t=>'<p class="small">'+t+'</p>',title=t=>'<h2>'+t+'</h2>',head=(a,b)=>
 const pair=(a,b)=>'<div class="spread">'+a+b+'</div>';
 const done=t=>'<div class="stack center tight"><div class="circle">'+icon("check")+'</div>'+title(t)+'</div>';
 const price=t=>'<div class="price">'+t+'</div>';
-function contact(){return input("contact","Your full name")+select("method","Best way to reach you",["Email","Text message","Phone call"])+grid(input("email","Email for updates","","email"),input("phone","Phone number","","tel"))+select("best","Best time to reach you",["Mornings","Afternoons","Evenings","Any time"])}
+function contact(){return input("contact","Your full name")+select("method","Best way to reach you",["Email","Text message","Phone call"])+grid(input("email","Email for updates","name@example.com","email"),input("phone","Phone number","+1(702)555-0123","tel"))+select("best","Best time to reach you",["Mornings","Afternoons","Evenings","Any time"])}
+function formatZip(raw){
+ const d=String(raw).replace(/\D/g,"").slice(0,9);
+ return d.length>5?d.slice(0,5)+"-"+d.slice(5):d;
+}
+function formatPhone(raw){
+ const str=String(raw),typed=str.replace(/\D/g,"");
+ if(!typed)return "";
+ let d=typed;
+ if(!str.trim().startsWith("+")&&(d.length===10||d.length<11&&!d.startsWith("1")))d="1"+d;
+ d=d.slice(0,13);
+ if(d.length===1)return "+"+d;
+ const split=Math.max(1,d.length-10),cc=d.slice(0,split),n=d.slice(split);
+ return "+"+cc+"("+n.slice(0,3)+(n.length>3?")"+n.slice(3,6):"")+(n.length>6?"-"+n.slice(6):"");
+}
+const validZip=v=>/^\d{5}(?:-\d{4})?$/.test(v||"");
+const validPhone=v=>/^\+[1-9]\d{0,2}\(\d{3}\)\d{3}-\d{4}$/.test(v||"");
+function validEmail(v){
+ if(typeof v!=="string"||v.length>254)return false;
+ const [local,...parts]=v.split("@");
+ if(parts.length!==1||!local||local.length>64||local.startsWith(".")||local.endsWith(".")||local.includes("..")||!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local))return false;
+ const labels=parts[0].split(".");
+ return labels.length>=2&&labels.every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(x))&&/^[a-z]{2,63}$/i.test(labels.at(-1));
+}
+const poBox=v=>/\b(?:p\s*\.?\s*o\s*\.?\s*box|post\s+office\s+box|pmb|private\s+mailbox)\b/i.test(v||"");
+const agentEligible=()=>s.state==="Nevada"&&["LLC","Corporation","Nonprofit corporation"].includes(s.entity);
+function agentOffer(){
+ if(!agentEligible())return "";
+ return '<div class="block stack tight"><h3>Want a registered agent? · $90/year</h3>'+sub("A registered agent receives legal documents and official state notices for your business. Using an agent’s address for the registered-agent listing can help keep unexpected legal notices away from your home; other filing records may still be public.")+select("hasAgent","Do you already have a registered agent?",yes)+(s.hasAgent==="Yes"?sub("You can keep your existing registered agent."):canBuyAgent?check("agent","Yes, add the registered agent · $90/year","Optional. First year is included at checkout; renewal is billed separately. We’ll confirm eligibility before filing."):note("Registered agent checkout is temporarily unavailable. We can discuss this optional service during review."))+sub("A registered agent does not replace your physical business address or provide general business mail forwarding. You can act as your own agent if eligible.")+'</div>';
+}
+function addressFields(){
+ return '<div class="stack tight">'+(canLookupAddress?'<label class="opt"><input type="checkbox" data-address-opt-in '+(lookupOptIn?'checked':'')+'><span>Use address suggestions<small>Only the address text and selected state are used for the Google Maps lookup. You can enter everything manually instead. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google privacy policy</a></small></span></label>':sub("Enter your address manually or use your browser’s saved-address autofill."))+input("address","Physical street address","Start with your street number and name")+ '<div id="address-results" class="address-results" hidden></div><p id="address-help" role="status" aria-live="polite" class="small">Add your apartment or suite number if needed. Confirm the city, state and ZIP below.</p></div>'+grid(input("city","City",""),input("zip","ZIP code","00000-0000"));
+}
+function cancelLookup(){
+ clearTimeout(lookupTimer);lookupSequence++;addressResults=[];
+ const results=view.querySelector("#address-results");if(results){results.hidden=true;results.replaceChildren()}
+}
+function queueLookup(){
+ cancelLookup();
+ if(step!==2||!lookupOptIn||!canLookupAddress||s.address.trim().length<5)return;
+ const serial=lookupSequence,query=s.address.trim(),session=lookupSession;
+ lookupTimer=setTimeout(async()=>{
+  const help=view.querySelector("#address-help");
+  if(help)help.textContent="Searching for physical addresses…";
+  try{
+   const data=await request("address-suggest",{query,session,state:s.state});
+   if(serial!==lookupSequence||step!==2||!lookupOptIn)return;
+   addressResults=Array.isArray(data.suggestions)?data.suggestions:[];
+   const panel=view.querySelector("#address-results");
+   if(!panel)return;
+   panel.innerHTML=addressResults.map((r,i)=>'<button type="button" data-address-choice="'+i+'">'+esc(r.label)+'</button>').join("")+(addressResults.length?'<small class="maps-attribution" translate="no">Google Maps</small>':"");
+   panel.hidden=!addressResults.length;
+   if(help)help.textContent=addressResults.length?"Select your address or keep typing.":"No suggestions found. You can enter the details manually.";
+  }catch{if(serial===lookupSequence&&help)help.textContent="Address lookup is unavailable. Enter the details manually."}
+ },400);
+}
+async function chooseAddress(i){
+ const item=addressResults[i];if(!item)return;
+ const serial=++lookupSequence;
+ clearTimeout(lookupTimer);addressResults=[];
+ const results=view.querySelector("#address-results");if(results)results.hidden=true;
+ const help=view.querySelector("#address-help");if(help)help.textContent="Filling your address…";
+ try{
+  const data=await request("address-details",{placeId:item.id,session:lookupSession});
+  if(serial!==lookupSequence||step!==2||!lookupOptIn)return;
+  if(!data.address||!data.city||!states.includes(data.state)||!validZip(data.zip)||poBox(data.address))throw Error("address");
+  const before=s.state;
+  Object.assign(s,{address:data.address,city:data.city,state:data.state,zip:data.zip,area:"Needs review",agree:false});
+  if(before!==s.state){s.agent=false;s.hasAgent="Not sure";s.reserve=false}
+  nonce=crypto.randomUUID();lookupSession=crypto.randomUUID();render();
+  const status=view.querySelector("#address-help");if(status)status.textContent="Address filled. Confirm these details and add your unit or suite if needed.";
+ }catch{if(serial===lookupSequence&&help)help.textContent="Couldn’t fill this address. Please enter the details manually."}
+}
 function localEligible(){
  const city=s.city.trim().toLowerCase().replace(/\s+/g," ");
  return s.state==="Nevada"&&s.place!=="Still looking"&&/^89[01]\d{2}(?:-\d{4})?$/.test(s.zip.trim())&&["las vegas","north las vegas","henderson","summerlin","summerlin south","enterprise","spring valley","paradise","winchester","sunrise manor","whitney","southern highlands","mountains edge","mountain's edge","anthem","green valley"].includes(city);
 }
 function render(){
+ cancelLookup();
+ if(!agentEligible()||!canBuyAgent||s.hasAgent!=="No")s.agent=false;
 if(!consult&&typeof step==='number'&&step>=4&&!localEligible())s.local=false;
 const nv=s.state==="Nevada",llc=s.entity==="LLC",newLLC=nv&&llc&&s.formed==="Not started",county=nv&&s.area==="Unincorporated Clark County"&&s.place!=="Still looking"&&s.address.trim()!=="";
-const agent=nv&&["LLC","Corporation","Nonprofit corporation"].includes(s.entity)&&s.hasAgent==="No";
-const extra=agent&&s.agent?70:0,base=(s.reg?50:0)+(s.local?35:0),due=base+extra;
+const agent=canBuyAgent&&agentEligible()&&s.hasAgent==="No";
+const extra=agent&&s.agent?AGENT_PRICE:0,base=(s.reg?50:0)+(s.local?35:0),due=base+extra;
 const filing=newLLC&&s.reg,countyMin=false,loc=countyMin&&s.local;
 const dba=county&&s.dba==="Yes"&&s.ffn==="Not started",sales=nv&&s.goods==="Yes"&&s.permit==="Not started",reserve=filing&&s.reserve;
 const gov=(filing?225:0)+(nv&&llc&&s.reg&&s.license==="Not started"?200:0)+(s.local&&county?45:0)+(loc?25:0)+(dba?25:0)+(sales?15:0)+(reserve?25:0);
 const renew=(nv&&llc&&s.reg?350:0)+(loc?50:0)+extra;
 const regulated=/^(23|53|62|81) —/.test(s.industry);
 const service=(s.reg&&s.local?"Registration & local licensing":names[s.local?1:0]);
-const whyAgent="An agent receives and forwards legal papers and official notices. Using their address in the agent field can help keep service of legal papers away from home. Other records may still show your address. You still need a real operating location.";
-const priceRows=(s.reg?row("Registration assistance","$50"):"")+(s.local?row("One local application","$35"):"")+(extra?row("Registered agent · first year","$70"):"");
+const priceRows=(s.reg?row("Registration assistance","$50"):"")+(s.local?row("One local application","$35"):"")+(extra?row("Registered agent · first year","$90"):"");
 const countyCardFee=Math.round(((s.local&&county?45:0)+(loc?25:0))*2.65)/100;
 function fees(){
 let fees="";
@@ -58,7 +142,7 @@ if(sales)fees+=row("Sales tax permit · one location","$15");
 if(reserve)fees+=row("Name reservation","$25");
 const unknown=(s.local&&!loc)||(s.reg&&(!nv||!llc||[s.formed,s.license].some(x=>["In progress","Not sure"].includes(x))))||(s.dba==="Yes"&&!county);
 if(s.local&&county)fees+=row("Estimated county card convenience fee","$"+countyCardFee.toFixed(2)+(loc?"":" + TBD"));
-const renewDetails=(nv&&llc&&s.reg?row("Annual list","$150")+row("State license","$200"):"")+(loc?row("Local minimum · $25 twice a year","$50"):"")+(extra?row("Agent service","$70"):"");
+const renewDetails=(nv&&llc&&s.reg?row("Annual list","$150")+row("State license","$200"):"")+(loc?row("Local minimum · $25 twice a year","$50"):"")+(extra?row("Agent service","$90"):"");
 return '<div class="block stack tight">'+pair('<h3>Government fees · separate</h3>','<b>'+(gov?"$"+(gov+countyCardFee).toFixed(2)+(unknown?" + TBD":""):unknown?"To confirm":"Review")+'</b>')+sub(county?"Unincorporated Clark County · estimate":"We’ll confirm fees for your location and business type.")+fees+(loc?sub("Assumes the minimum gross-revenue tier. Another local payment may fall in the first year."):"")+sub("Clark County charges a 2.65% convenience fee for online credit and debit card payments. We’ll verify your category, fees and permits before collecting government funds. Insurance and other permits are excluded.")+'</div>'+(renewDetails?details("Renewal budget · "+money(renew)+(unknown?" + other fees":"")+" per year",renewDetails+row("Monthly set-aside for these items","$"+(renew/12).toFixed(2))+sub("For the services and fees shown, assuming no rate changes. Additional permits and later DBA renewals are separate.")):"");
 }
 quoted=due*100;
@@ -66,7 +150,7 @@ let h="",body="",footer="",rail="";
 if(step===0){
  h="Your information stays private";
  body=head(names[primary],consult?"Consultation request · No payment required":"Private business setup · Government fees separate")+
- note("<b>We never publish your answers on our site.</b>Only authorized Steady Hands staff use your submitted details to prepare your request. Your answers stay in this tab until you submit or continue to Square. Leaving now clears unsent answers.")+
+ note("<b>We never publish your answers on our site.</b>Only authorized Steady Hands staff use your submitted details to prepare your request. Your answers stay in this tab until you submit or continue to Square, except the optional street-address lookup if you enable it. Leaving now clears unsent answers.")+
  sub("Square handles payment separately. We don’t include questionnaire answers in the payment description. Information you authorize us to file with a government agency may become public.")+
  sub("Please leave out tax ID numbers, passwords and card details. We’ll explain how to provide any required documents securely.")+
  btn(consult?"Start private consultation":"Start private questionnaire",consult?"consult":1,"solid");
@@ -86,7 +170,7 @@ if(step===0){
  }
  if(step===2){
  h="Where will you work?";
- body=note("<b>Why we ask</b>We use your street address to check which city or county issues your license and whether zoning allows your work. A Las Vegas mailing address can fall outside city limits.")+grid(select("state","State",["Nevada","Another state"]),select("place","Business location",["Home","Commercial space","Mobile or online","Still looking"]))+(!nv?input("other","Which state?","State name"):"")+(s.place!=="Still looking"?input("address","Physical address, including unit","Street and unit")+grid(input("city","City"),input("zip","ZIP code"))+sub("Use your actual work base, even for mobile or online work. Clark County doesn’t accept a P.O. box or mailbox as a business location.")+check("mail","My mailing address is the same")+(s.mail?"":input("mailTo","Where should we send business mail?"))+(nv?select("area","Which jurisdiction covers the address?",["Unincorporated Clark County","City of Las Vegas","North Las Vegas","Henderson","Elsewhere in Nevada","Needs review"])+sub("Choose Needs review if unsure. We’ll verify the address and zoning before filing."):"")+grid(select("rights","Do you own or rent?",["I own it","I rent it","Other or unsure"]),select("visitors","Will customers visit?",yes))+(s.rights==="I rent it"?input("landlord","Landlord or property manager","Name, if known"):"")+details("Location documents & renovations",select("locDoc","Can you show permission to use this location?",["I have proof","I need help","Not sure"])+select("improve","Is any construction unfinished?",yes)+sub("We’ll request any lease or supporting documents securely before filing.")):note("You can continue planning. We’ll need an eligible physical location before submitting a local application."));
+ body=note("<b>Why we ask</b>We use your street address to check which city or county issues your license and whether zoning allows your work. A Las Vegas mailing address can fall outside city limits.")+grid(select("state","State",states),select("place","Business location",["Home","Commercial space","Mobile or online","Still looking"]))+(s.place!=="Still looking"?addressFields()+sub("Use your actual work base, even for mobile or online work. Clark County doesn’t accept a P.O. box or mailbox as a business location.")+check("mail","My mailing address is the same")+(s.mail?"":input("mailTo","Where should we send business mail?"))+(nv?select("area","Which jurisdiction covers the address?",["Unincorporated Clark County","City of Las Vegas","North Las Vegas","Henderson","Elsewhere in Nevada","Needs review"])+sub("Choose Needs review if unsure. We’ll verify the address and zoning before filing."):"")+grid(select("rights","Do you own or rent?",["I own it","I rent it","Other or unsure"]),select("visitors","Will customers visit?",yes))+(s.rights==="I rent it"?input("landlord","Landlord or property manager","Name, if known"):"")+details("Location documents & renovations",select("locDoc","Can you show permission to use this location?",["I have proof","I need help","Not sure"])+select("improve","Is any construction unfinished?",yes)+sub("We’ll request any lease or supporting documents securely before filing.")):note("You can continue planning. We’ll need an eligible physical location before submitting a local application."))+agentOffer();
  }
  if(step===3){
  h="What have you already done?";
@@ -94,7 +178,7 @@ if(step===0){
  }
  if(step===4){
  h="Choose what you’d like us to handle";
- body=check("reg","Business registration · $50","One business. We’ll review your state filing details and help prepare your paperwork.")+(localEligible()?check("local","Local licensing · $35","One city or county application in the greater Las Vegas Valley. Includes checking jurisdiction, zoning and license category.") : note("<b>Local licensing · $35 — unavailable for this address</b>In-person assistance is limited to Las Vegas, North Las Vegas, Henderson, Summerlin and nearby Las Vegas Valley communities. Enter an eligible physical address or request a consultation."))+(nv&&["LLC","Corporation","Nonprofit corporation"].includes(s.entity)?select("hasAgent","Do you already have a registered agent?",yes)+(agent?check("agent","Add a Nevada registered agent · $70/year","Optional paid service. The first year is included in today’s total only if selected.")+sub(whyAgent)+(extra?"":sub("You can serve as your own agent if eligible, or arrange another agent before filing.")):s.hasAgent==="Not sure"?note("We’ll check your agent status before suggesting any paid service."):""):"")+(filing?check("reserve","Reserve my name before filing · $25","Optional Nevada fee, paid separately. Skip this if you’re ready to file right away."):"")+note(row("Steady Hands total today",money(due),"total")+sub("Government fees are estimated separately on the review screen."))+(s.local&&s.license!=="Done"&&!s.reg?sub("You can handle the state steps yourself. We’ll check that prerequisites are in place before submitting the local application."):"");
+ body=check("reg","Business registration · $50","One business. We’ll review your state filing details and help prepare your paperwork.")+(localEligible()?check("local","Local licensing · $35","One city or county application in the greater Las Vegas Valley. Includes checking jurisdiction, zoning and license category.") : note("<b>Local licensing · $35 — unavailable for this address</b>In-person assistance is limited to Las Vegas, North Las Vegas, Henderson, Summerlin and nearby Las Vegas Valley communities. Enter an eligible physical address or request a consultation."))+(extra?note(row("Registered agent · first year","$90")+btn("Edit registered agent",2,"link")):"")+(filing?check("reserve","Reserve my name before filing · $25","Optional Nevada fee, paid separately. Skip this if you’re ready to file right away."):"")+note(row("Steady Hands total today",money(due),"total")+sub("Government fees are estimated separately on the review screen."))+(s.local&&s.license!=="Done"&&!s.reg?sub("You can handle the state steps yourself. We’ll check that prerequisites are in place before submitting the local application."):"");
  }
  if(step===5){
  h="How can we reach you?";
@@ -109,9 +193,9 @@ if(step===0){
 }else if(step===7){
  h="Checkout";
  body=head("Order summary",service)+priceRows+line+row("Service fees due today",money(due)+".00","total")+
- '<label class="field"><span class="field-title">Government filing payments&nbsp;<span aria-label="required" style="color:#b42318">*</span></span><select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option></select></label>'+fees()+
+ '<label class="field"><span class="field-title">Government filing payments&nbsp;<span aria-label="required" class="required-mark">*</span></span><select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option></select></label>'+fees()+
  note(governmentPayment==="Steady Hands handles approved fees"?"We will confirm the exact government fees and request a separate secure Square payment for your approval before filing. We pay agencies using our business card. Unused funds will be reconciled and refunded.":"You will pay government agencies directly using your own account where required. We will guide you through payment.")+
- sub("Government fees are separate."+(extra?" The first year of agent service is included. Renewal is $70 per year, billed separately. No automatic renewal.":""))+
+ sub("Government fees are separate."+(extra?" The first year of agent service is included. Renewal is $90 per year, billed separately. No automatic renewal.":""))+
  note("<b>Pay securely with Square</b>We save your private request when you continue. Enter payment information only on Square.")+
  details("Service terms",sub("You are purchasing filing assistance. We’ll confirm fees and obtain any agreements, signatures and approval before filing. Only the agency can approve an application. This payment does not authorize submission to an agency."))+
  check("agree",governmentPayment==="Steady Hands handles approved fees"?"I request Steady Hands to handle government payments after I approve the final fees. Today’s payment covers services only.":"I understand I am responsible for paying government fees separately.");
@@ -133,6 +217,7 @@ function login(){
  location.replace(target.href);
 }
 function clearPrivate(){
+ cancelLookup();lookupOptIn=false;
  s={};view.replaceChildren();
 }
 window.addEventListener('pagehide',clearPrivate);
@@ -179,10 +264,10 @@ function validate(){
  if(!consult){
   if(!s.biz.trim()||!s.activity.trim())return [1,"Add a business name and a short description."];
   if(s.dba==="Yes"&&!s.trade?.trim())return [1,"Enter the name you’ll use with customers."];
-  if(s.state==="Another state"&&!s.other?.trim())return [2,"Enter the state where you work."];
-  if(s.place!=="Still looking"&&(!s.address.trim()||!s.city.trim()||!s.zip.trim()||(!s.mail&&!s.mailTo?.trim())))return [2,"Complete your location and mailing address or choose Still looking."];
+  if(!states.includes(s.state))return [2,"Select the state where you work."];
+  if(s.place!=="Still looking"&&(!s.address.trim()||poBox(s.address)||!s.city.trim()||!validZip(s.zip)||(!s.mail&&!s.mailTo?.trim())))return [2,"Enter a physical street address, city and a valid 5- or 9-digit ZIP code. Complete your separate mailing address if applicable."];
  }
- if(!s.contact.trim()||!/^\S+@\S+\.\S+$/.test(s.email.trim())||(s.method!=="Email"&&!s.phone.trim()))return [consult?"consult":5,"Enter your name, valid email and a phone number for calls or texts."];
+ if(!s.contact.trim()||!validEmail(s.email.trim())||(s.method!=="Email"&&!s.phone)||s.phone&&!validPhone(s.phone))return [consult?"consult":5,"Enter your name, a valid email and a complete phone number if provided or required."];
 }
 function fields(){
  const result=consult?Object.fromEntries(['reg','local','contact','email','method','phone','scope','best'].map(k=>[k,s[k]])):{...s};
@@ -193,7 +278,7 @@ function fields(){
   if(s.mail)delete result.mailTo;
   if(s.rights!=="I rent it")delete result.landlord;
   if(s.place==="Still looking")for(const k of ['address','city','zip','area','rights','mailTo','landlord','locDoc','visitors','improve','mail'])delete result[k];
-  if(s.state==="Nevada")delete result.other;else delete result.area;
+  if(s.state==="Nevada")delete result.other;else{delete result.area;result.other=s.state;result.state="Another state"}
   if(s.entity!=="LLC"){delete result.owners;delete result.manager}
   if(s.goods!=="Yes")delete result.permit;
  }
@@ -201,15 +286,34 @@ function fields(){
 }
 view.addEventListener("input",e=>{
  const el=e.target,k=el.dataset.key;if(!k||busy)return;
+ if(k==="phone"||k==="zip"){
+  const raw=el.value,formatted=k==="phone"?formatPhone(raw):formatZip(raw);
+  if(raw!==formatted){
+   const position=el.selectionStart,atEnd=position===null||position===raw.length;
+   const left=raw.slice(0,position??raw.length).replace(/\D/g,"").length;
+   el.value=formatted;
+   if(!atEnd){let j=0,count=0;while(j<formatted.length&&count<left){if(/\d/.test(formatted[j]))count++;j++}try{el.setSelectionRange(j,j)}catch{}}
+  }
+ }
  s[k]=el.type==="checkbox"?el.checked:el.value;
+ if(k==="address")queueLookup();
+ else if(["city","zip","state","place"].includes(k))cancelLookup();
+ if(k==="agent"&&s.agent)s.hasAgent="No";
  if(["address","city","zip","state","place"].includes(k))s.area="Needs review";
  if(k==="industry"){s.healthStatus="Not sure";s.boardStatus="Not sure"}
  if(k!=="agree"){s.agree=false;nonce=crypto.randomUUID()}
 });
 view.addEventListener("change",e=>{
+ if(e.target.matches("[data-address-opt-in]")&&!busy){
+  lookupOptIn=e.target.checked;
+  cancelLookup();lookupSession=crypto.randomUUID();
+  if(lookupOptIn)queueLookup();else{const h=view.querySelector("#address-help");if(h)h.textContent="Address lookup off. Complete the address manually."}
+  return;
+ }
  if(e.target.matches("[data-government-payment]")&&!busy){governmentPayment=e.target.value;s.agree=false;nonce=crypto.randomUUID();render();return;}
  const el=e.target,k=el.dataset.key;if(!k||busy)return;
  if(["hasAgent","state","entity"].includes(k))s.agent=false;
+ if(k==="state"||k==="entity")s.hasAgent="Not sure";
  if(["formed","reg","state","entity"].includes(k))s.reserve=false;
  if(["address","city","zip"].includes(k)){const a=view.querySelector('[data-key="area"]');if(a)a.value=s.area;return}
  if((el.tagName==="SELECT"||el.type==="checkbox")&&k!=="agree"){
@@ -236,6 +340,7 @@ async function handle(n){
  if(n==="next"){
   shell("Your next steps",row("Order paid","✓ Done","ok")+row("Review and document check","Pending")+row("Your approval","Pending")+row("Filing","Not submitted")+note("We’ll confirm any permits, tax registrations or other requirements and explain how the agency delivers your documents. Your registered agent receives legal notices served on the business.")+btn("Back to receipt","verify")+btn("Return to portal","exit","solid"));return;
  }
+ if(typeof step==="number"&&typeof n==="number"&&n>step&&step===2&&s.place!=="Still looking"&&(!s.address.trim()||poBox(s.address)||!s.city.trim()||!validZip(s.zip)||!states.includes(s.state)||(!s.mail&&!s.mailTo?.trim())))return error("Enter a physical street address, city, state and a valid 5- or 9-digit ZIP code.");
  if([6,7,"send","pay"].includes(n)){
   const issue=validate();
   if(issue){step=issue[0];render();error(issue[1]);return}
@@ -254,6 +359,8 @@ async function handle(n){
  step=n;render();
 }
 view.addEventListener("click",async e=>{
+ const suggestion=e.target.closest("[data-address-choice]");
+ if(suggestion&&!busy){await chooseAddress(Number(suggestion.dataset.addressChoice));return}
  const b=e.target.closest("[data-go]");if(!b||busy)return;
  let n=b.dataset.go;if(/^\d+$/.test(n))n=Number(n);
  busy=true;view.inert=true;view.setAttribute("aria-busy","true");
@@ -277,7 +384,9 @@ async function start(){
   catch{shell("Payment status unavailable",sub("Make sure you’re signed in to the account that placed this order. Please don’t pay again.")+btn("Check again","reload","solid"))}
   return;
  }
- await request("ready",{consult});
+ const ready=await request("ready",{consult});
+ canBuyAgent=ready.agentPriceCents===AGENT_PRICE*100;canLookupAddress=ready.addressLookup===true;
  render();
 }
 start().catch(unavailable);
+
