@@ -16,7 +16,7 @@ const esc=x=>String(x??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replac
 const icon=name=>name==='arrow-right'?'→':name==='arrow-left'?'←':name==='check'?'✓':'';
 const btn=(title,action,style="")=>'<button type="button" class="interactive '+style+'" data-go="'+action+'">'+title+'</button>';
 const requiredField=k=>["contact","email","method","agree"].includes(k)||(k==="phone"&&s.method!=="Email")||(!consult&&(["biz","activity","entity","state","place"].includes(k)||(k==="trade"&&s.dba==="Yes")||(k==="other"&&s.state==="Another state")||(["address","city","zip"].includes(k)&&s.place!=="Still looking")||(k==="mailTo"&&s.place!=="Still looking"&&!s.mail)));
-const fieldTitle=(k,title)=>title+(requiredField(k)?' <span aria-label="required" style="color:#b42318">*</span>':'');
+const fieldTitle=(k,title)=>'<span class="field-title">'+title+(requiredField(k)?'&nbsp;<span aria-label="required" style="color:#b42318">*</span>':'')+'</span>';
 const input=(k,title,placeholder="",type="text")=>'<label class="field">'+fieldTitle(k,title)+'<input autocomplete="off" maxlength="600" spellcheck="false" data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'" placeholder="'+esc(placeholder)+'"></label>';
 const area=(k,title,placeholder="")=>'<label class="field">'+fieldTitle(k,title)+'<textarea rows="2" maxlength="1200" spellcheck="false" autocomplete="off" data-key="'+k+'" placeholder="'+esc(placeholder)+'">'+esc(s[k])+'</textarea></label>';
 const select=(k,title,choices)=>'<label class="field">'+fieldTitle(k,title)+'<select class="interactive" data-key="'+k+'">'+choices.map(v=>'<option '+(s[k]===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select></label>';
@@ -104,7 +104,7 @@ if(step===0){
 }else if(step===7){
  h="Checkout";
  body=head("Order summary",service)+priceRows+line+row("Service fees due today",money(due)+".00","total")+
- '<label class="field">Government filing payments <span aria-label="required" style="color:#b42318">*</span><select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option></select></label>'+fees()+
+ '<label class="field"><span class="field-title">Government filing payments&nbsp;<span aria-label="required" style="color:#b42318">*</span></span><select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option></select></label>'+fees()+
  note(governmentPayment==="Steady Hands handles approved fees"?"We will confirm the exact government fees and request a separate secure Square payment for your approval before filing. We pay agencies using our business card. Unused funds will be reconciled and refunded.":"You will pay government agencies directly using your own account where required. We will guide you through payment.")+
  sub("Government fees are separate."+(extra?" The first year of agent service is included. Renewal is $70 per year, billed separately. No automatic renewal.":""))+
  note("<b>Pay securely with Square</b>We save your private request when you continue. Enter payment information only on Square.")+
