@@ -13,6 +13,8 @@ const AGENT_PRICE=90;
 let canBuyAgent=false,started=false,pendingAttempt=null;
 const states="Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|American Samoa|Guam|Northern Mariana Islands|Puerto Rico|U.S. Virgin Islands".split("|");
 let governmentPayment="Steady Hands handles approved fees";
+let identityIntake="Arrange confidential intake if required";
+const delegatedPayment="Authorize Steady Hands to use my card for government fees";
 const AGREEMENT_VERSION="2026-12-18.1";
 const WEBSITE_POLICY_VERSION="1.0 · Dec 18, 2026";
 let agreementBackend=false, acceptance={privacy:false,terms:false,service:false,electronic:false,signature:"",signedAt:""};
@@ -177,13 +179,13 @@ if(step===0){
  h="Checkout";
  const discountBlock=discountEnabled&&s.local? (appliedDiscountCode?pair(sub("Discount applied · Save $10"),btn("Remove discount","remove-discount","link")): '<label class="field"><span class="field-title">Discount code (optional)</span><input data-discount-code autocomplete="off" spellcheck="false" maxlength="128" placeholder="Enter code" value="'+esc(discountDraft)+'"></label>'+btn("Apply code","apply-discount","link")):"";
  body=head("Order summary",service)+priceRows+discountBlock+line+row("Service fees due today",money(due)+".00","total")+
- '<label class="field"><span class="field-title">Government filing payments&nbsp;<span aria-label="required" class="required-mark">*</span></span><select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option><option '+(governmentPayment===livePayment?"selected":"")+'>'+livePayment+'</option></select></label>'+fees()+
- note(governmentPayment==="Steady Hands handles approved fees"?"We will confirm the exact government fees and request a separate secure Square payment for your approval before filing. We pay agencies using our business card. Unused funds will be reconciled and refunded.":governmentPayment===livePayment?"We will confirm the exact government fees and arrange a live filing appointment. You enter your own card details on the agency’s payment page; we do not retain your card number, expiry or security code.":"You will pay government agencies directly using your own account where required. We will guide you through payment.")+
+ '<label class="field"><span class="field-title">Government filing payments&nbsp;<span aria-label="required" class="required-mark">*</span></span><select data-government-payment><option '+(governmentPayment==="Steady Hands handles approved fees"?"selected":"")+'>Steady Hands handles approved fees</option><option '+(governmentPayment==="I pay agencies directly"?"selected":"")+'>I pay agencies directly</option><option '+(governmentPayment===livePayment?"selected":"")+'>'+livePayment+'</option><option '+(governmentPayment===delegatedPayment?"selected":"")+'>'+delegatedPayment+'</option></select></label>'+fees()+
+ note(governmentPayment==="Steady Hands handles approved fees"?"We will confirm the exact government fees and request a separate secure Square payment for your approval before filing. We pay agencies using our business card. Unused funds will be reconciled and refunded.":governmentPayment===livePayment?"We will confirm the exact government fees and arrange a live filing appointment. You enter your own card details on the agency’s payment page; we do not retain your card number, expiry or security code.":governmentPayment===delegatedPayment?"You are requesting that Steady Hands use your own card for government fees. We will confirm the agency, exact charge and your separate authorization first. Secure card collection is not enabled in this questionnaire; we will arrange a permitted, secure payment process before any agency charge.":"You will pay government agencies directly using your own account where required. We will guide you through payment.")+
  sub("Government fees are separate."+(extra?" The first year of agent service is included. Renewal is $90 per year, billed separately. No automatic renewal.":""))+
- note("<b>Private &amp; sensitive information</b>Government filings may require your Social Security number or identity documents. We will confirm what is needed and arrange a private process for required information only. Do not enter an SSN, card number, or security code in this form, notes, email or text. If paying with your own card, enter it directly on the government agency’s payment page during your filing appointment.")+
+ '<div class="block stack tight"><h3>Private &amp; sensitive information</h3>'+note("<b>Please read before sharing any private information</b>Government filings may require your Social Security number (SSN) or identity documents. These details are sensitive and will be requested only if required for your filing. Do not enter SSNs, full card numbers, expiration dates or security codes in this questionnaire, email or text. Secure collection is not yet enabled here.")+'<label class="field"><span class="field-title">Social Security number / identity intake</span><select data-identity-intake>'+["Arrange confidential intake if required","I will provide required identity information directly to the agency","Not sure — discuss with Steady Hands"].map(v=>'<option '+(identityIntake===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select></label>'+sub("Your preference is saved with your request, not your actual SSN.")+'</div>'+
  note("<b>Pay securely with Square</b>We save your private request when you continue. Enter payment information for Steady Hands services only on Square.")+
  note(completionPacket)+details("Service terms",sub("You are purchasing filing assistance. We’ll confirm fees and obtain any agreements, signatures and approval before filing. Only the agency can approve an application. This payment does not authorize submission to an agency."))+
- check("agree",governmentPayment==="Steady Hands handles approved fees"?"I understand the sensitive information notice and request Steady Hands to handle government payments after I approve the final fees. Today’s payment covers services only.":governmentPayment===livePayment?"I understand the sensitive information notice and request assistance while I pay government fees using my own card on the agency’s payment page. Today’s payment covers services only.":"I understand the sensitive information notice and am responsible for paying government fees separately.");
+ check("agree",governmentPayment==="Steady Hands handles approved fees"?"I understand the sensitive information notice and request Steady Hands to handle government payments after I approve the final fees. Today’s payment covers services only.":governmentPayment===livePayment?"I understand the sensitive information notice and request assistance while I pay government fees using my own card on the agency’s payment page. Today’s payment covers services only.":governmentPayment===delegatedPayment?"I understand the sensitive information notice and request that Steady Hands arrange to use my card for approved government fees. I will separately authorize the specific charge before payment. Today’s payment covers services only.":"I understand the sensitive information notice and am responsible for paying government fees separately.");
  footer=[6,"Continue to Square · "+money(due),"pay"];
 }
 if(step===6||step===7){
@@ -206,7 +208,7 @@ function login(){
  location.replace(target.href);
 }
 function clearPrivate(){
- pendingAttempt=null;discountDraft="";appliedDiscountCode="";acceptance={privacy:false,terms:false,service:false,electronic:false,signature:"",signedAt:""};
+ pendingAttempt=null;discountDraft="";appliedDiscountCode="";identityIntake="Arrange confidential intake if required";governmentPayment="Steady Hands handles approved fees";acceptance={privacy:false,terms:false,service:false,electronic:false,signature:"",signedAt:""};
  s={};view.replaceChildren();
 }
 window.addEventListener('pagehide',clearPrivate);
@@ -300,7 +302,7 @@ function fields(){
  if(!agreementBackend&&consult)result.scope=(agreementLog+(result.scope||"")).slice(0,1200);
  if(!consult){
   delete result.scope;
-  result.notes=(!agreementBackend?agreementLog:"")+"Government payment preference: "+governmentPayment+".\n"+(result.notes||"");
+  result.notes=(!agreementBackend?agreementLog:"")+"Government payment preference: "+governmentPayment+".\n"+"Confidential identity intake preference: "+identityIntake+".\n"+(governmentPayment===delegatedPayment?"Separate agency charge approval and secure card-handling arrangement required before payment.\n":"")+(result.notes||"");
   result.notes=result.notes.slice(0,1200);
   if(s.dba!=="Yes"){delete result.trade;delete result.ffn}
   if(s.mail)delete result.mailTo;
@@ -335,6 +337,7 @@ view.addEventListener("input",e=>{
 });
 view.addEventListener("change",e=>{
  if(e.target.matches("[data-government-payment]")&&!busy){governmentPayment=e.target.value;s.agree=false;nonce=crypto.randomUUID();render();return;}
+ if(e.target.matches("[data-identity-intake]")&&!busy){identityIntake=e.target.value;s.agree=false;nonce=crypto.randomUUID();render();return;}
  const el=e.target,k=el.dataset.key;if(!k||busy)return;
  if(["hasAgent","state","entity"].includes(k))s.agent=false;
  if(k==="state"||k==="entity")s.hasAgent="Not sure";
