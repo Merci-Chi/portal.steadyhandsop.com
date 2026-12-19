@@ -1,13 +1,13 @@
+import {reviewAccess} from './integration-review.js?v=1';
 import {supabase} from './supabase-client.js';
 import {SUPABASE_URL,SUPABASE_KEY} from './config.js';
 const endpoint=SUPABASE_URL+'/functions/v1/square-merchant-connect';
 const escape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function squareIntegrationMarkup(p){return '<section class="merchant-connect" data-merchant-row="'+escape(p.id)+'"><div class="merchant-connect-copy"><div><h4>'+escape(p.display_name)+'</h4><p class="merchant-row-detail">Checking account…</p><span class="merchant-state" role="status">Checking…</span></div></div><button type="button" class="secondary" data-square-project="'+escape(p.id)+'" data-square-name="'+escape(p.display_name)+'" disabled>Checking…</button></section>'}
-async function call(action,projectId){const {data:{session}}=await supabase.auth.getSession();if(!session)throw Error('Please sign in again.');const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:'Bearer '+session.access_token},body:JSON.stringify({action,projectId})});const body=await res.json().catch(()=>({}));if(!res.ok)throw Error(body.message||'Square integration is not configured yet. Contact Steady Hands support.');return body;}
+async function call(action,projectId,consent){const {data:{session}}=await supabase.auth.getSession();if(!session)throw Error('Please sign in again.');const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:'Bearer '+session.access_token},body:JSON.stringify({action,projectId,consent})});const body=await res.json().catch(()=>({}));if(!res.ok)throw Error(body.message||'Square integration is not configured yet. Contact Steady Hands support.');return body;}
 let dialog,activeProject;
 const stateOf=d=>d.expired?'Expired':d.connected?'Connected':'Not connected';
 const permissionLabels={MERCHANT_PROFILE_READ:'Read merchant profile and locations',PAYMENTS_READ:'Read payments',PAYMENTS_WRITE:'Create and manage payments',ORDERS_READ:'Read orders',ORDERS_WRITE:'Create and update orders'};
-const confirmPermissions=()=>confirm('Steady Hands is requesting permission to access your Square merchant profile and locations, read and manage payments, and read and create or update orders for checkout. You will review and approve these permissions in Square. Continue?');
 function permissionDetails(d){
   if(!d.connected||!Array.isArray(d.requiredScopes))return '';
   const scopes=Array.isArray(d.grantedScopes)?d.grantedScopes:null;
@@ -22,6 +22,45 @@ function refreshProject(id){for(const row of document.querySelectorAll('[data-me
 const observer=new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('[data-merchant-row],.integrations-panel')||n.querySelector?.('[data-merchant-row]')))))scan()});observer.observe(document.body,{childList:true,subtree:true});scan();
 
 function renderDialog(name){if(!dialog){dialog=document.createElement('dialog');dialog.className='merchant-dialog';dialog.setAttribute('aria-labelledby','merchant-dialog-title');document.body.append(dialog);dialog.addEventListener('click',e=>{if(e.target===dialog||e.target.closest('[data-merchant-close]'))dialog.close()})}dialog.innerHTML='<div class="merchant-dialog-inner"><header><div><small>BUSINESS INTEGRATIONS</small><h2 id="merchant-dialog-title">Square payments</h2><p id="merchant-project-name"></p></div><button type="button" class="secondary" data-merchant-close aria-label="Close">×</button></header><div id="merchant-status" role="status">Checking connection…</div><div id="merchant-controls"></div></div>';dialog.querySelector('#merchant-project-name').textContent=name;if(!dialog.open)dialog.showModal();}
-async function open(projectId,name){activeProject=projectId;renderDialog(name);const status=dialog.querySelector('#merchant-status'),controls=dialog.querySelector('#merchant-controls');try{const data=await call('status',projectId);if(data.environment!=='production')throw Error('Live connection backend is not deployed yet.');if(activeProject!==projectId||!dialog.open)return;status.innerHTML='<span class="merchant-state" data-status="'+stateOf(data)+'">'+stateOf(data)+'</span>'+(data.connected&&!data.expired?'<p class="merchant-success-copy">Your Square account is securely connected to your business profile, <strong>'+escape(name)+'</strong>.</p>':'')+details(data)+permissionDetails(data)+(data.expired?'<p>Authorization expired. Reauthorize to renew access when available.</p>':'');const btn=document.createElement('button');btn.type='button';btn.className=data.connected?'secondary':'primary';btn.textContent=data.connected?'Disconnect Square':'Connect Square';controls.replaceChildren(btn);if(data.connected){const check=document.createElement('button');check.type='button';check.className='secondary';check.textContent='Check connection';check.onclick=()=>{refreshProject(projectId);open(projectId,name)};controls.prepend(check);if(data.canReauthorize){const authorize=document.createElement('button');authorize.type='button';authorize.className='primary';authorize.textContent=data.checkoutAuthorized&&!data.expired?'Reauthorize Square':'Authorize checkout payments';authorize.onclick=async()=>{if(!confirmPermissions())return;authorize.disabled=true;try{const next=await call('reauthorize',projectId);const url=new URL(next.authorizationUrl);if(url.origin!=='https://connect.squareup.com'||url.pathname!=='/oauth2/authorize')throw Error('Invalid Square authorization URL.');location.assign(url.href)}catch(e){status.textContent=e.message;authorize.disabled=false}};controls.prepend(authorize);}}btn.onclick=async()=>{if(data.connected&&!confirm('Disconnect this Square account from this business profile?'))return;if(!data.connected&&!confirmPermissions())return;btn.disabled=true;try{if(data.connected){await call('disconnect',projectId);refreshProject(projectId);await open(projectId,name);return}const next=await call('start',projectId);const url=new URL(next.authorizationUrl);if(url.origin!=='https://connect.squareup.com'||url.pathname!=='/oauth2/authorize')throw Error('Invalid Square authorization URL.');location.assign(url.href)}catch(e){status.textContent=e.message;btn.disabled=false}}}catch(e){if(activeProject===projectId){status.textContent=e.message;controls.textContent='Unable to verify the connection. Please retry.';const retry=document.createElement('button');retry.className='secondary';retry.textContent='Retry';retry.onclick=()=>open(projectId,name);controls.append(retry)}}}
+async function open(projectId,name){activeProject=projectId;renderDialog(name);const status=dialog.querySelector('#merchant-status'),controls=dialog.querySelector('#merchant-controls');try{const data=await call('status',projectId);if(data.environment!=='production')throw Error('Live connection backend is not deployed yet.');if(activeProject!==projectId||!dialog.open)return;status.innerHTML='<span class="merchant-state" data-status="'+stateOf(data)+'">'+stateOf(data)+'</span>'+(data.connected&&!data.expired?'<p class="merchant-success-copy">Your Square account is securely connected to your business profile, <strong>'+escape(name)+'</strong>.</p>':'')+details(data)+permissionDetails(data)+(data.expired?'<p>Authorization expired. Reauthorize to renew access when available.</p>':'');const btn=document.createElement('button');btn.type='button';btn.className=data.connected?'secondary':'primary';btn.textContent=data.connected?'Disconnect Square':'Connect Square';controls.replaceChildren(btn);if(data.connected){const check=document.createElement('button');check.type='button';check.className='secondary';check.textContent='Check connection';check.onclick=()=>{refreshProject(projectId);open(projectId,name)};controls.prepend(check);}
+  if(data.connected){
+    btn.onclick=async()=>{
+      if(!confirm('Disconnect this Square account from this business profile?'))return;
+      btn.disabled=true;
+      try{await call('disconnect',projectId);refreshProject(projectId);if(controls.isConnected&&dialog.open)await open(projectId,name);}
+      catch(e){status.textContent=e.message;btn.disabled=false;}
+    };
+    if(!data.canReauthorize)return;
+  }
+  const authorize=data.connected?document.createElement('button'):btn;
+  if(data.connected){
+    authorize.type='button';
+    authorize.className='primary';
+    authorize.textContent=data.checkoutAuthorized&&!data.expired?'Reauthorize Square':'Authorize checkout payments';
+    controls.append(authorize);
+  }
+  authorize.disabled=true;
+  try {
+    const {notice}=await call('review',projectId);
+    if(!controls.isConnected||!dialog.open)return;
+    const review=reviewAccess(controls,authorize,notice,projectId,name,'square');
+    authorize.onclick=async()=>{
+      const consent=review.take();
+      if(!consent)return;
+      try{
+        const next=await call(data.connected?'reauthorize':'start',projectId,consent);
+        const url=new URL(next.authorizationUrl);
+        if(url.origin!=='https://connect.squareup.com'||url.pathname!=='/oauth2/authorize')throw Error('Invalid Square authorization URL.');
+        if(controls.isConnected&&dialog.open)location.assign(url.href);
+      }catch(e){status.textContent=e.message;dialog.scrollTop=0;review.retry();}
+    };
+  } catch(e) {
+    authorize.remove();
+    const error=document.createElement('p');
+    error.setAttribute('role','alert');
+    error.textContent='Permission review unavailable. Please retry later.';
+    controls.append(error);
+  }
+}catch(e){if(activeProject===projectId){status.textContent=e.message;controls.textContent='Unable to verify the connection. Please retry.';const retry=document.createElement('button');retry.className='secondary';retry.textContent='Retry';retry.onclick=()=>open(projectId,name);controls.append(retry)}}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-square-project]');if(b){e.preventDefault();open(b.dataset.squareProject,b.dataset.squareName)}});
 const params=new URLSearchParams(location.search);if(params.has('square_connect')){const result=params.get('square_connect');params.delete('square_connect');history.replaceState(null,'',location.pathname+(params.size?'?'+params.toString():'')+ '#integrations');const notice=document.createElement('div');notice.className='merchant-return-notice';notice.setAttribute('role','status');notice.textContent=result==='success'?'Square authorization saved. Checking your business profile connections…':'Square connection was not completed. Open Integrations to try again.';document.body.append(notice);setTimeout(()=>notice.remove(),12000)}

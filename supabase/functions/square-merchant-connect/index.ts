@@ -29,6 +29,66 @@ async function tokenStatus(accessToken:string,merchantId:string,appId:string):Pr
   return data.scopes.filter((scope:unknown):scope is string=>typeof scope==="string");
 }
 const hasCheckoutScopes=(scopes:string[])=>REQUIRED_SCOPES.every(scope=>scopes.includes(scope));
+const squareScopes=REQUIRED_SCOPES.join(" ");
+// Versioned, server-owned text. Each function is deployable as one file.
+const version="1.0";
+const agreementTable="portal_integration_acceptances";
+const documents={
+  "square-privacy-policy.pdf": {
+    "url": "https://steadyhandsop.com/legal/v1/square-privacy-policy.pdf",
+    "sha256": "c9cceec52bb22bd22cca1654c4969235b0adf4acd445946ae7afa4ea653961a1"
+  },
+  "square-terms-and-conditions.pdf": {
+    "url": "https://steadyhandsop.com/legal/v1/square-terms-and-conditions.pdf",
+    "sha256": "ff0ec06b4568ba88f1091ea00e854f1ffde662c8f88dbfbb1c312ca2af452930"
+  },
+  "website-terms-and-conditions.pdf": {
+    "url": "https://steadyhandsop.com/legal/v1/website-terms-and-conditions.pdf",
+    "sha256": "373da50be1c5515d64c0ef3f3f6bab79ac157d5758f98b8fb3e174835c53f0a2"
+  }
+};
+function disclosure(projectId:string,provider:string,choice:string) {
+  const common={
+    version, projectId, provider:choice, documents,
+    terms:"I have read and accept the Square Integration Terms & Conditions and the Website & Services Terms.",
+    privacy:"I have read the Square Integration Privacy Policy.",
+    authority:"I am authorized to connect this merchant account for this business."
+  };
+
+  if(provider==="square"&&choice==="square")return {...common,
+    scopes:squareScopes,
+    permissions:[
+      "Identify your live Square merchant account and locations.",
+      "View payments and refunds, including transactions outside this website.",
+      "Read, create and update orders and checkout links. Order records may include item, pricing, fulfillment and customer details.",
+      "Create, complete or cancel payments and issue refunds for approved payment features.",
+      "We store encrypted tokens. Specifically authorized administrators can reveal the live token for setup. This access is logged."],
+    limit:"Linking alone does not activate checkout, charge a customer or issue a refund. Disconnecting can affect other services using this Square app.",
+    payments:"I understand and authorize the order, payment and refund permissions described above."};
+
+  return null;
+}
+function accepted(project:string,provider:string,c:Record<string,unknown>|undefined) {
+  if(!c||c.projectId!==project||c.version!==version||c.terms!==true||c.privacy!==true||
+     c.authority!==true||(provider==="square"&&c.payments!==true)||typeof c.provider!=="string")return null;
+  return disclosure(project,provider,c.provider);
+}
+async function recordConsent(clientDb:DB,owner:string,provider:string,notice:NonNullable<ReturnType<typeof disclosure>>) {
+  const {data,error}=await clientDb.from(agreementTable).insert({
+    user_id:owner,project_id:notice.projectId,provider,choice:notice.provider,
+    version,disclosure:notice
+  }).select("id").single();
+  if(error||!data?.id)throw Error("database");
+  return data.id;
+}
+async function currentConsent(clientDb:DB,id:string,project:string,owner:string,provider:string) {
+  if(!id)return false;
+  const {data,error}=await clientDb.from(agreementTable).select("id")
+    .eq("id",id).eq("project_id",project).eq("user_id",owner).eq("provider",provider)
+    .eq("version",version).is("connected_at",null).maybeSingle();
+  return !error&&!!data;
+}
+
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   if(req.method==="GET"){
@@ -37,9 +97,10 @@ Deno.serve(async req=>{
       if(!state||!/^[a-f0-9]{64}$/.test(state)){console.warn("OAuth callback: missing or invalid state");return redirect(false);}
       const db=client(),now=new Date().toISOString(),cfg=config();
       // Atomically claim the short-lived one-time state before exchanging a code.
-      const {data:pending,error}=await db.from(states).update({consumed_at:now}).eq("state_hash",await hash(state)).is("consumed_at",null).gt("expires_at",now).select("project_id,user_id,expected_merchant_id,expected_connected_at").maybeSingle();
+      const {data:pending,error}=await db.from(states).update({consumed_at:now}).eq("state_hash",await hash(state)).is("consumed_at",null).gt("expires_at",now).select("project_id,user_id,expected_merchant_id,expected_connected_at,acceptance_id").maybeSingle();
       if(error||!pending){console.warn("OAuth callback: state not found, expired or consumed",error?.code);return redirect(false);}
       if(!code||url.searchParams.has("error")||!await owns(db,pending.project_id,pending.user_id)){console.warn("OAuth callback: authorization denied, missing code or ownership check failed");return redirect(false);}
+      if(!await currentConsent(db,pending.acceptance_id,pending.project_id,pending.user_id,"square"))return redirect(false);
       const existing=await db.from(connections).select("project_id,user_id,merchant_id,environment,connected_at").eq("project_id",pending.project_id).maybeSingle();
       const upgrading=Boolean(pending.expected_merchant_id);
       if(existing.error)return redirect(false);
@@ -57,11 +118,11 @@ Deno.serve(async req=>{
       if(!hasCheckoutScopes(await tokenStatus(token.access_token,token.merchant_id,cfg.id)))return redirect(false);
       const encrypted=await encrypt({access_token:token.access_token,refresh_token:token.refresh_token},pending.project_id);
       const saved=upgrading
-        ? await db.from(connections).update({encrypted_tokens:encrypted,expires_at:token.expires_at,connected_at:new Date().toISOString(),vd_refresh_lock_id:null,vd_refresh_lock_until:null})
+        ? await db.from(connections).update({acceptance_id:pending.acceptance_id,encrypted_tokens:encrypted,expires_at:token.expires_at,connected_at:new Date().toISOString(),vd_refresh_lock_id:null,vd_refresh_lock_until:null})
           .eq("project_id",pending.project_id).eq("user_id",pending.user_id).eq("merchant_id",pending.expected_merchant_id)
           .eq("connected_at",pending.expected_connected_at).eq("environment","production")
           .or("vd_refresh_lock_until.is.null,vd_refresh_lock_until.lte."+new Date().toISOString()).select("project_id").maybeSingle()
-        : await db.from(connections).insert({project_id:pending.project_id,user_id:pending.user_id,merchant_id:token.merchant_id,encrypted_tokens:encrypted,expires_at:token.expires_at,environment:"production"}).select("project_id").single();
+        : await db.from(connections).insert({acceptance_id:pending.acceptance_id,project_id:pending.project_id,user_id:pending.user_id,merchant_id:token.merchant_id,encrypted_tokens:encrypted,expires_at:token.expires_at,environment:"production"}).select("project_id").single();
       if(saved.error||!saved.data){console.error("OAuth callback: connection save failed",saved.error?.code);return redirect(false);}
       await db.from(states).delete().eq("project_id",pending.project_id).eq("state_hash",await hash(state));
       return redirect(true);
@@ -101,8 +162,11 @@ Deno.serve(async req=>{
       }
       return json(200,{connected:!!connection,merchantId:connection?.merchant_id||null,merchantName,connectedAt:connection?.connected_at||null,expiresAt:connection?.expires_at||null,expired,environment:"production",paymentsEnabled:false,requiredScopes:REQUIRED_SCOPES,grantedScopes:scopes,checkoutAuthorized:scopes!==null&&hasCheckoutScopes(scopes),canReauthorize:!!connection&&(project!==VD_PROJECT||!!VD_MERCHANT&&connection.merchant_id===VD_MERCHANT)});
     }
+    if(body.action==="review")return json(200,{notice:disclosure(project,"square","square")});
     const cfg=config();
     if(body.action==="start"||body.action==="reauthorize"){
+      const notice=accepted(project,"square",body.consent);
+      if(!notice)return json(428,{message:"Review and accept the Square terms and permissions before continuing."});
       const upgrading=body.action==="reauthorize";
       if(upgrading){
         if(!connection||(project===VD_PROJECT&&(!VD_MERCHANT||connection.merchant_id!==VD_MERCHANT)))return json(403,{message:"This checkout authorization is not available for this project."});
@@ -112,11 +176,12 @@ Deno.serve(async req=>{
       const deleted=await db.from(states).delete().eq("project_id",project).or("expires_at.lte."+now+",consumed_at.not.is.null");
       if(deleted.error)throw Error("database");
       const raw=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
-      const pending=await db.from(states).insert({state_hash:await hash(raw),project_id:project,user_id:user.id,expires_at:new Date(Date.now()+10*60*1000).toISOString(),expected_merchant_id:upgrading?connection!.merchant_id:null,expected_connected_at:upgrading?connection!.connected_at:null});
+      const acceptance_id=await recordConsent(db,user.id,"square",notice);
+      const pending=await db.from(states).insert({acceptance_id,state_hash:await hash(raw),project_id:project,user_id:user.id,expires_at:new Date(Date.now()+10*60*1000).toISOString(),expected_merchant_id:upgrading?connection!.merchant_id:null,expected_connected_at:upgrading?connection!.connected_at:null});
       if(pending.error?.code==="23505")return json(409,{message:"An authorization is already pending. Complete it or retry in ten minutes."});
       if(pending.error)throw Error("database");
       const url=new URL(SQUARE+"/oauth2/authorize");
-      url.searchParams.set("client_id",cfg.id);url.searchParams.set("session","false");url.searchParams.set("scope",REQUIRED_SCOPES.join(" "));url.searchParams.set("state",raw);url.searchParams.set("redirect_uri",cfg.callback);
+      url.searchParams.set("client_id",cfg.id);url.searchParams.set("session","false");url.searchParams.set("scope",squareScopes);url.searchParams.set("state",raw);url.searchParams.set("redirect_uri",cfg.callback);
       return json(200,{authorizationUrl:url.href});
     }
     if(body.action==="disconnect"){
