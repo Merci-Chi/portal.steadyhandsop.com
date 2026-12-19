@@ -86,3 +86,5 @@ body{margin:0;background:#edf4fc}
 #setup .address-results[hidden]{display:none}
 #setup .address-results button{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;justify-content:flex-start;text-align:left;color:var(--ink);font-weight:500;white-space:normal}
 #setup .maps-attribution{align-self:flex-end;color:var(--sub);padding:7px 12px;font-weight:600}
+
+#setup .stamp-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}#setup .stamp-links a{font-weight:650;white-space:nowrap}
