@@ -44,12 +44,6 @@ begin
    end if;
   end if;
   return '{}'::jsonb;
- elsif op='rotate' then
-  a:=detail::jsonb;
-  update public.portal_email_connections set encrypted_credentials=a->>'current'
-   where project_id::text=pid and lower(email)='kiara@steadyhandsop.com'
-    and provider=a->>'provider' and encrypted_credentials=a->>'previous';
-  return jsonb_build_object('ok',found);
  elsif op='dispatch' then
   update sh_receipts.jobs set state='sending',next_try=now()+interval '3 minutes'
    where payment_id=pid and state='working' and next_try>now();

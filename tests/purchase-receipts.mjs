@@ -4,8 +4,22 @@ import assert from 'node:assert/strict';
 const src=readFileSync(new URL('../supabase/functions/purchase-receipts/index.ts',import.meta.url),'utf8');
 const vars={RECEIPT_START_UTC:'2026-12-01T00:00:00Z',SUPABASE_URL:'https://test.example',SUPABASE_SERVICE_ROLE_KEY:'mock',RECEIPT_SIGNATURE_KEY:'mock',RECEIPT_WORKER_KEY:'worker',RECEIPT_MERCHANT_ID:'me',RECEIPT_LOCATION_ID:'loc',RECEIPT_SQUARE_TOKEN:'mock',RECEIPT_MAIL_PROJECT_ID:'sh',EMAIL_CONNECTION_KEY:Buffer.alloc(32).toString('base64'),EMAIL_GOOGLE_CLIENT_ID:'mock',EMAIL_GOOGLE_CLIENT_SECRET:'mock',EMAIL_MICROSOFT_CLIENT_ID:'mock',EMAIL_MICROSOFT_CLIENT_SECRET:'mock'};
 let serve,queue=new Set(),sent=[],seen=new Set(),review=[],retry=[],payments={},match={};
-let provider='google',account='kiara@steadyhandsop.com',timeout=false, direct=false;
-const keyMock=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt']);
+let authFail=false,sendFail=false,connectionCount=0;
+vars.SMTP_PASSWORD='mock';
+const connectTls=async opt=>{
+ assert.deepEqual(opt,{hostname:'smtp.hostinger.com',port:465});connectionCount++;
+ let replies=['220 smtp ready\r\n'],data=false;
+ return {close(){},async read(buf){const v=Buffer.from(replies.shift()||''); if(!v.length)return null;const n=Math.min(17,v.length);buf.set(v.subarray(0,n));if(n<v.length)replies.unshift(v.subarray(n).toString());return n},async write(buf){
+ const v=Buffer.from(buf).toString();
+ if(data){if(sendFail)throw Error('socket');sent.push({to:[v.match(/To: (.*)\r/)[1]],text:Buffer.from(v.split('base64\r\n\r\n')[1].split('--sh_')[0],'base64').toString()});replies.push('250 accepted\r\n');}
+ else if(v.startsWith('EHLO'))replies.push('250-localhost\r\n250 AUTH PLAIN LOGIN\r\n');
+ else if(v.startsWith('AUTH PLAIN')){assert.equal(Buffer.from(v.trim().split(' ')[2],'base64').toString(),'\0kiara@steadyhandsop.com\0mock');replies.push(authFail?'535 invalid\r\n':'235 ok\r\n')}
+ else if(v.startsWith('MAIL FROM')||v.startsWith('RCPT TO'))replies.push('250 ok\r\n');
+ else if(v.startsWith('DATA')){data=true;replies.push('354 go ahead\r\n');}
+ else throw Error('unexpected smtp command');
+ return buf.length
+ }};
+};
 const mock=async(url,opt)=>{
  if(url.includes('/rpc/')){
  const {op,pid}=JSON.parse(opt.body);
@@ -18,23 +32,9 @@ const mock=async(url,opt)=>{
  return Response.json({});
  }
  if(url.includes('/v2/payments/'))return Response.json({payment:payments[url.split('/').pop()]});
- if(url.includes('portal_email_connections')){
- assert.ok(!direct);
- const iv=crypto.getRandomValues(new Uint8Array(12));
- const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:Buffer.from('sh:'+provider)},keyMock,Buffer.from('{"refresh_token":"mock"}'));
- return Response.json([{project_id:'sh',provider,email:'kiara@steadyhandsop.com',encrypted_credentials:Buffer.from(iv).toString('base64')+'.'+Buffer.from(ct).toString('base64')}]);
- }
- if(url.endsWith('/token'))return Response.json({access_token:'token',refresh_token:direct?undefined:'rotated'});
- if(url.includes('userinfo')||url.includes('me?$select'))return Response.json({email:account,email_verified:true,mail:account});
- if(url.endsWith('/send')||url.endsWith('/sendMail')){
- if(timeout)throw Error('timeout');
- const mime=Buffer.from(provider==='google'?JSON.parse(opt.body).raw:opt.body,'base64').toString();
- sent.push({to:[mime.match(/To: (.*)/)[1]],text:Buffer.from(mime.split('base64\r\n\r\n')[1].split('--sh_')[0],'base64').toString()});
- return provider==='google'?Response.json({id:'mock_id'}):new Response(null,{status:202});
- }
  throw Error('unexpected request')
 };
-const {guidance,compose}=new Function('Deno','fetch',stripTypeScriptTypes(src)+';return {guidance,compose}')({serve:f=>serve=f,env:{get:k=>vars[k]}},mock);
+const {guidance,compose}=new Function('Deno','fetch',stripTypeScriptTypes(src)+';return {guidance,compose}')({serve:f=>serve=f,env:{get:k=>vars[k]},connectTls},mock);
 const req=(headers,body='{}')=>serve(new Request('https://test.example/functions/v1/purchase-receipts',{method:'POST',headers,body}));
 assert.equal((await req({})).status,403);
 assert.equal((await req({'x-receipt-worker':'wrong'})).status,403);
@@ -58,11 +58,8 @@ assert.equal(sent[1].to[0],'purchaser@example.com');assert.match(sent[1].text,/F
 assert.match(guidance(['Website Development','Hosting','Print flyers'],'').join(' '),/proof/);
 assert.match(guidance(['Documents Bundle'],'digital')[0],/My Templates/);
 assert.ok(!compose(payments.one,['<img src=x>'],'').html.includes('<img src=x>'));
-provider='microsoft';await event('seven');await work();assert.equal(sent.length,3);
-account='other@example.org';await event('eight');await work();assert.ok(review.includes('eight'));
-account='kiara@steadyhandsop.com';timeout=true;await event('nine');await work();assert.ok(review.includes('nine'));assert.deepEqual(retry,[]);
-provider='custom';await event('ten');await work();assert.ok(review.includes('ten'));assert.equal(sent.length,3);
-direct=true;delete vars.RECEIPT_MAIL_PROJECT_ID;vars.GMAIL_REFRESH_TOKEN='mock';provider='google';timeout=false;
-await event('eleven');await work();assert.equal(sent.length,4);
-delete vars.GMAIL_REFRESH_TOKEN;await event('twelve');await work();assert.ok(review.includes('twelve'));assert.equal(sent.length,4);
-console.log('Receipt checks passed. All HTTP calls mocked.');
+authFail=true;await event('seven');await work();assert.ok(review.includes('seven'));assert.equal(sent.length,2);
+authFail=false;sendFail=true;await event('eight');await work();assert.ok(review.includes('eight'));assert.deepEqual(retry,[]);
+sendFail=false;vars.SMTP_USERNAME='other@example.com';await event('nine');await work();assert.ok(review.includes('nine'));
+delete vars.SMTP_USERNAME;delete vars.SMTP_PASSWORD;await event('ten');await work();assert.ok(review.includes('ten'));assert.equal(sent.length,2);
+console.log('Receipt checks passed. All HTTP and SMTP calls mocked.');
