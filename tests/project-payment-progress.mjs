@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../square-checkout.js',import.meta.url),'utf8').replace(/^import .*\n/,'');
+const {projectCheckoutReferences,reconcileProjectCheckout}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const draft={checkoutSessions:{development:'new'},checkoutHistory:{development:['old','new'],hosting:['host']}};
+assert.deepEqual(projectCheckoutReferences(draft,'development'),['new','old']);
+const result=await reconcileProjectCheckout(draft,'p','development',async(id,opt)=>{assert.equal(opt.projectId,'p');assert.equal(opt.purpose,'development');return {verified:id==='old',checkoutId:id}});
+assert.equal(result.payment.checkoutId,'old');assert.equal(result.payment.verified,true);
+assert.equal((await reconcileProjectCheckout({},'p','hosting',async()=>{throw Error('Unexpected verification')})).hasReferences,false);
+assert.equal((await reconcileProjectCheckout(draft,'p','hosting',async()=>{throw Error('Offline')})).unavailable,true);
+assert.equal((await reconcileProjectCheckout(draft,'p','hosting',async()=>({verified:false}))).payment.verified,false);
+console.log('Project checkout reference and verification tests passed');

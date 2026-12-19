@@ -615,3 +615,6 @@ body .layout{height:calc(100dvh - var(--app-header-height) - var(--translate-ban
  max-width:15px!important;max-height:15px!important;flex:0 0 15px!important;
  margin:0!important;padding:0!important;align-self:center!important;vertical-align:middle!important;position:static!important;
 }
+
+/* Website lifecycle */
+.project-lifecycle{margin:18px 0 8px;border:1px solid #d4e4f3;background:#f3f8fd}.project-lifecycle-heading{display:flex;align-items:center;gap:10px;color:#174d86}.project-lifecycle-heading h4{margin:0;font-size:18px}.project-lifecycle-track{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:12px 0}.project-lifecycle-track li{padding:6px 10px;border-radius:6px;background:#eaf0f7;color:#52657a;font-size:12px}.project-lifecycle-track li.done,.project-paid-label{background:#e0f4e8;color:#17643d}.project-lifecycle-track li.done:before{content:'✓ ';font-weight:700}.project-lifecycle-track li.current{background:#d8eafa;color:#174d86;font-weight:700}.project-paid-label{display:inline-block;margin-left:6px;padding:3px 8px;border-radius:12px;font-size:12px;vertical-align:middle}.project-lifecycle .project-step-actions{flex-wrap:wrap}

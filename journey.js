@@ -1,6 +1,6 @@
-import {hostingCards} from './website-projects.js?v=20261218-review1';
+import {hostingCards} from './website-projects.js?v=20261219-project-progress';
 import {supabase} from './supabase-client.js';
-import {createCustomerCheckout,getCustomerCheckoutStatus} from './square-checkout.js?v=20261016-payment-order';
+import {createCustomerCheckout,reconcileProjectCheckout,projectCheckoutReferences} from './square-checkout.js?v=20261219-project-progress';
 function createJourneyDialog(name){
  const overlay=document.createElement('div');overlay.id='journey-'+name+'-overlay';overlay.className='journey-dialog-overlay';overlay.hidden=true;overlay.dataset.journeyOverlay=name;
  overlay.innerHTML='<div class="journey-dialog" role="dialog" aria-modal="true" aria-labelledby="journey-'+name+'-title"><div class="journey-dialog-head"><h2 id="journey-'+name+'-title" data-journey-title></h2><button type="button" data-journey-close aria-label="Close">×</button></div><div data-journey-content></div></div>';
@@ -48,7 +48,7 @@ let purchaseProject=null;
 let signedAgreement=null;
 let showingAgreementApproval=false;
 let designPaid=false,hostingPaid=false,developmentBypass=false,hostingDiscount=false;
-let checkoutSessions={};
+let checkoutSessions={},checkoutHistory={},checkoutLinks={};
 let paymentDocuments={development:null,hosting:null};
 const AGREEMENT_VERSION='2026-10-14-project-v1';
 async function loadSignedAgreement(userId){
@@ -100,7 +100,7 @@ async function downloadSignedAgreement(button){
  }finally{if(button){button.disabled=false;button.textContent=prior}}
 }
 
-function purchaseDraft(){return {plan:purchasePlan,checkoutSessions,updated_at:new Date().toISOString()}}
+function purchaseDraft(){return {plan:purchasePlan,checkoutSessions,checkoutHistory,checkoutLinks,updated_at:new Date().toISOString()}}
 async function savePurchaseDraft(){
  if(!purchaseUser||!purchaseProject)return false;
  purchaseSaving=true;
@@ -124,7 +124,10 @@ function purchaseMarkup(){
  purchaseStep=requestedPurchaseStage;
  showingAgreementApproval=purchaseStep===0&&!!signedAgreement;
  let body='';
+ const purpose=purchaseStep===1?'development':'hosting';
  const alreadyPaid=purchaseStep===1?designPaid:hostingPaid;
+ const checking=purchaseStep>0&&projectCheckoutReferences({checkoutSessions,checkoutHistory},purpose).length>0;
+ let resumeLink='';try{const url=new URL(checkoutLinks[purpose]);if(url.protocol==='https:'&&/(^|\\.)squareup\\.com$|(^|\\.)square\\.link$/.test(url.hostname))resumeLink=url.href.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}catch{}
  if(purchaseStep>0&&!alreadyPaid&&!signedAgreement){
   body='<h3>Agreement Required</h3><p>Sign the agreement for this website before making a payment.</p><button type="button" class="secondary" id="journey-return-cards">Return to Website Cards</button>';
  }else if(signedAgreement&&showingAgreementApproval){
@@ -135,6 +138,8 @@ function purchaseMarkup(){
   body='<h3>Development Fee Waived</h3><p>Your code has been verified for this website. No development payment is required.</p><button type="button" class="primary" id="journey-return-cards">Return to Website Cards</button>';
  }else if(purchaseStep===1&&designPaid){
   body=invoiceMarkup('development');
+ }else if(purchaseStep>0&&!alreadyPaid&&(checking||!['draft','awaiting_payment'].includes(purchaseProject?.status))){
+  body='<h3>Payment status</h3><p>We are awaiting confirmation for this payment. If you already paid, do not pay again. You can check the status or contact your developer for help.</p><button type="button" class="primary" id="purchase-verify">Check Payment Status</button>'+(resumeLink&&purchaseProject.status==='awaiting_payment'?'<a class="secondary" href="'+resumeLink+'" target="_blank" rel="noopener noreferrer">Resume original checkout (only if unpaid)</a>':'')+'<a class="secondary" href="mailto:kiara@steadyhandsop.com">Contact developer</a><button type="button" class="secondary" id="journey-return-cards">Return to Website Cards</button>';
  }else if(purchaseStep===1){
   body='<h3>Development Payment</h3><p>One-time website development</p><div class="journey-purchase-total"><strong>Development</strong><span>'+'$100 once'+'</span></div>'+promoUI('development_bypass')+(checkoutSessions.development?'<button type="button" class="secondary" id="purchase-verify">I’ve Completed Payment — Check Status</button>':'')+'<button type="button" class="primary" id="pay-website-design">Pay $100 for Development</button>';
  }else if(hostingPaid){
@@ -148,12 +153,12 @@ function purchaseMarkup(){
 async function refreshPaymentStatus(){
  if(!purchaseUser||!signedAgreement)return;
  const before=String(designPaid)+':'+String(hostingPaid);
- if(checkoutSessions.development&&!designPaid){
-  try{const status=await getCustomerCheckoutStatus(checkoutSessions.development,{projectId:purchaseProject.id,purpose:'development'});designPaid=status.verified;paymentDocuments.development=status.documentUrl}catch(e){console.warn('Development payment verification unavailable',e)}
- }
- if(checkoutSessions.hosting&&!hostingPaid){
-  try{const status=await getCustomerCheckoutStatus(checkoutSessions.hosting,{projectId:purchaseProject.id,purpose:'hosting'});hostingPaid=status.verified;paymentDocuments.hosting=status.documentUrl}catch(e){console.warn('Hosting verification unavailable',e)}
- }
+ await Promise.all(['development','hosting'].map(async purpose=>{
+  const result=await reconcileProjectCheckout({checkoutSessions,checkoutHistory},purchaseProject.id,purpose);
+  if(result.payment?.verified){checkoutSessions[purpose]=result.payment.checkoutId;paymentDocuments[purpose]=result.payment.documentUrl;}
+  if(purpose==='development')designPaid=developmentBypass||result.payment?.verified===true;
+  else hostingPaid=result.payment?.verified===true;
+ }));
  if(before!==String(designPaid)+':'+String(hostingPaid))window.dispatchEvent(new CustomEvent('steadyhands:project-status-changed'));
 }
 function invoiceMarkup(purpose){
@@ -178,7 +183,7 @@ function setupSignatureCanvas(){signatureDrawn=false;
  $('#journey-clear-sign').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);signatureDrawn=false};
 }
 function renderPurchase(){
- const title=requestedPurchaseStage===0?(signedAgreement?'Review Agreement':'Start Agreement'):(requestedPurchaseStage===1?designPaid:hostingPaid)?'Review Invoice':requestedPurchaseStage===1?'Pay for Development':'Pay for Hosting';
+ const title=requestedPurchaseStage===0?(signedAgreement?'Review Agreement':'Start Agreement'):(requestedPurchaseStage===1?designPaid:hostingPaid)?'Review Invoice':'Payment Status';
  open(purchaseMarkup(),title);
  wrapper.querySelectorAll('[data-open-code]').forEach(b=>b.onclick=()=>{const p=b.closest('.purchase-code-box').querySelector('.purchase-code-fields');p.hidden=!p.hidden;if(!p.hidden)p.querySelector('input').focus()});
  wrapper.querySelectorAll('[data-apply-code]').forEach(b=>b.onclick=async()=>{const p=b.closest('.purchase-code-fields'),note=p.querySelector('.purchase-code-feedback'),code=p.querySelector('input').value.trim();if(!code){note.textContent='Enter your code.';return}b.disabled=true;note.textContent='Verifying code…';try{const {data,error}=await supabase.functions.invoke('portal-promo',{body:{action:'redeem',purpose:b.dataset.applyCode,code,projectId:purchaseProject.id,agreementId:signedAgreement.id}});if(error||data?.message)throw new Error(data?.message||'Unable to validate code');if(data?.valid!==true){note.textContent='Invalid code for this step.';return}await codeStatus();if(b.dataset.applyCode==='development_bypass'&&!developmentBypass)throw Error('The development waiver could not be confirmed for this website.');window.dispatchEvent(new CustomEvent('steadyhands:project-status-changed'));renderPurchase();$('#purchase-notice').textContent=developmentBypass?'Development fee waived. Return to your website cards to pay for hosting.':'Code applied successfully.'}catch(e){note.textContent=e.message||'Code could not be applied.'}finally{b.disabled=false}});
@@ -247,8 +252,12 @@ function renderPurchase(){
   if(checkoutWindow){checkoutWindow.document.title='Preparing Square Checkout';checkoutWindow.document.body.textContent='Preparing your secure Square checkout…'}
   try{
    const {checkoutUrl,checkoutId}=await createCustomerCheckout(kind,{agreementId:signedAgreement.id,projectId:purchaseProject.id});
-   checkoutSessions[kind==='development'?'development':'hosting']=checkoutId;
-   await savePurchaseDraft();
+   const purpose=kind==='development'?'development':'hosting';
+   checkoutHistory[purpose]=[...new Set([...projectCheckoutReferences({checkoutSessions,checkoutHistory},purpose),checkoutId])];
+   checkoutSessions[purpose]=checkoutId;
+   checkoutLinks[purpose]=checkoutUrl;
+   if(!await savePurchaseDraft())throw Error('Unable to save this checkout reference. Contact support before opening another payment.');
+   window.dispatchEvent(new CustomEvent('steadyhands:project-status-changed'));
    if(checkoutWindow){checkoutWindow.opener=null;checkoutWindow.location.replace(checkoutUrl)}
    else window.location.assign(checkoutUrl);
    noticeCheckout('Your individual Square payment link is ready. Complete payment in the new tab.');
@@ -278,7 +287,8 @@ document.addEventListener('steadyhands:purchase-options',async event=>{
  const preferredPlan=sessionStorage.getItem('portal_preferred_plan');sessionStorage.removeItem('portal_preferred_plan');
  const projectPlan=project.details?.hosting_plan==='business'?'backend':'standard';
  purchasePlan=['standard','backend'].includes(draft.plan)?draft.plan:(['standard','backend'].includes(preferredPlan)?preferredPlan:projectPlan);
- checkoutSessions=draft.checkoutSessions||{};
+ checkoutSessions={...(draft.checkoutSessions||{})};
+ checkoutHistory={development:projectCheckoutReferences(draft,'development'),hosting:projectCheckoutReferences(draft,'hosting')};checkoutLinks={...(draft.checkoutLinks||{})};
  designPaid=false;hostingPaid=false;developmentBypass=false;hostingDiscount=false;paymentDocuments={development:null,hosting:null};
  try{signedAgreement=await loadSignedAgreement(user.id)}catch(e){open('<p class="journey-info">Unable to load project agreement. Run PROJECT_PURCHASE_SETUP.sql first. '+String(e.message||e).replace(/[<>]/g,'')+'</p>','Agreement Status');return}
  purchaseStep=signedAgreement?1:0;

@@ -40,3 +40,19 @@ export async function getCustomerCheckoutStatus(checkoutId,{projectId,purpose}={
 }
 
 export async function verifyCustomerCheckout(checkoutId,options={}){return (await getCustomerCheckoutStatus(checkoutId,options)).verified}
+
+/** Draft metadata supplies candidate IDs only. Each candidate must be verified by Square's server. */
+export function projectCheckoutReferences(draft={},purpose){
+  const history=draft.checkoutHistory||{};
+  const list=Array.isArray(history)?history.filter(x=>x?.purpose===purpose||(purpose==='hosting'&&['standard','backend'].includes(x?.purpose))):history[purpose];
+  return [...new Set([draft.checkoutSessions?.[purpose],...(Array.isArray(list)?list:[])].map(x=>typeof x==='string'?x:x?.checkoutId).filter(x=>typeof x==='string'&&x.trim()))].slice(0,30);
+}
+export async function reconcileProjectCheckout(draft,projectId,purpose,verify=getCustomerCheckoutStatus){
+  const ids=projectCheckoutReferences(draft,purpose);
+  let result=null,unavailable=false;
+  for(const id of ids){
+    try{const status=await verify(id,{projectId,purpose});if(status.verified===true)return {payment:status,unavailable:false,hasReferences:true};result=status;}
+    catch{unavailable=true}
+  }
+  return {payment:result,unavailable,hasReferences:ids.length>0};
+}
