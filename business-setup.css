@@ -42,11 +42,6 @@
 #setup .row>:last-child{flex-shrink:0;font-weight:650;font-variant-numeric:tabular-nums;max-width:52%;text-align:right}
 #setup .total{font-size:17px;font-weight:700}
 #setup .ok{color:var(--good);font-weight:650}
-#setup .navrail{display:flex;gap:5px;margin-bottom:7px}
-#setup .navrail button{padding:0 1px;border:0;flex:1;background:transparent;display:flex;align-items:stretch;flex-direction:column;font-size:12px;min-height:40px;color:var(--sub);gap:8px;font-weight:500}
-#setup .navrail i{height:4px;border-radius:3px;background:var(--line)}
-#setup .navrail .active i{background:var(--blue)}
-#setup .navrail button[aria-current=step]{color:var(--blue);font-weight:750}
 #setup summary{color:var(--blue);font-size:14px;font-weight:650;padding:4px 0}
 #setup details[open]>summary{margin-bottom:10px}
 #setup .stamp{margin:2px 2px 12px;display:flex;align-items:center;gap:7px;color:var(--sub);font-size:12px;font-weight:550}
@@ -60,7 +55,6 @@
 #setup .grid,#setup .hero{grid-template-columns:1fr;gap:12px}
 #setup .pad,#setup .top,#setup .bottom{padding:16px}
 #setup h1{font-size:20px}
-#setup .navrail button{font-size:11px}
 #setup .bottom button{padding:10px 11px}
 #setup .note,#setup .block{padding:12px}
 #setup .frame{padding:0 3px}
@@ -77,14 +71,18 @@ body{margin:0;background:#edf4fc}
 #setup .alert{padding-bottom:12px}
 #setup .row>:last-child{min-width:0}
 #setup [aria-busy=true]{opacity:.75;pointer-events:none}
-#setup .navrail button{min-width:0}
 #setup .bottom{flex-wrap:wrap}
-@media(max-width:400px){#setup .navrail{display:grid;grid-template-columns:repeat(3,1fr)}#setup .navrail button{min-height:34px}}
 
 #setup .required-mark{color:#b42318}
-#setup .address-results{border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:var(--paper)}
-#setup .address-results[hidden]{display:none}
-#setup .address-results button{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;justify-content:flex-start;text-align:left;color:var(--ink);font-weight:500;white-space:normal}
-#setup .maps-attribution{align-self:flex-end;color:var(--sub);padding:7px 12px;font-weight:600}
 
 #setup .stamp-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}#setup .stamp-links a{font-weight:650;white-space:nowrap}
+
+/* Clickable questionnaire steps */
+#setup .navrail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:16px}
+#setup .navrail button{display:flex;align-items:center;justify-content:flex-start;min-width:0;min-height:44px;gap:7px;padding:7px 8px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--sub);font-size:12px;line-height:1.2;font-weight:600;white-space:normal;text-align:left;cursor:pointer}
+#setup .navrail .step-number{display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:50%;width:21px;height:21px;font-size:11px}
+#setup .navrail button[aria-current="step"]{color:var(--blue);border-color:var(--blue);background:#edf5ff;font-weight:750}
+#setup .navrail button[aria-current="step"] .step-number{background:var(--blue);color:white;border-color:var(--blue)}
+#setup .navrail button:hover{border-color:var(--blue)}
+#setup .navrail button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:550px){#setup .navrail{gap:5px}#setup .navrail button{flex-direction:column;justify-content:center;padding:5px 2px;gap:3px;text-align:center;font-size:10px;min-height:50px;overflow-wrap:anywhere}}
