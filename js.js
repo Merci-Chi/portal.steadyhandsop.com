@@ -1014,7 +1014,7 @@ function attachResumeDashboard(){
 
 async function startUnifiedPortal(){
   await ensurePortalAccess(portalSupabase);
-  await import('./portal.js?v=20261218-review1');
+  await import('./portal.js?v=20261218-fixed-prices');
   attachPortalSummary();attachResumeDashboard();if(setupReady&&!setupError&&(directApproval||state.stage===0.1)){if(directApproval)location.hash='website';resumeOnboarding();}
 }
 

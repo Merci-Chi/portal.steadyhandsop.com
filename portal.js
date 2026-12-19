@@ -1,4 +1,4 @@
-import {mountResources,unmountResources} from './business-resources.js?v=20261216-storefront';
+import {mountResources,unmountResources} from './business-resources.js?v=20261218-fixed-prices';
 import {supabase} from './supabase-client.js';
 import {verifyCustomerCheckout} from './square-checkout.js?v=20261016-payment-order';
 import {initWebsiteProjects,websiteProjectsMarkup,unfinishedProjectsMarkup,integrationsMarkup} from './website-projects.js?v=20261218-review1';
