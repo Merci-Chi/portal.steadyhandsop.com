@@ -28,7 +28,12 @@ const pair=(a,b)=>'<div class="spread">'+a+b+'</div>';
 const done=t=>'<div class="stack center tight"><div class="circle">'+icon("check")+'</div>'+title(t)+'</div>';
 const price=t=>'<div class="price">'+t+'</div>';
 function contact(){return input("contact","Your full name")+select("method","Best way to reach you",["Email","Text message","Phone call"])+grid(input("email","Email for updates","","email"),input("phone","Phone number","","tel"))+select("best","Best time to reach you",["Mornings","Afternoons","Evenings","Any time"])}
+function localEligible(){
+ const city=s.city.trim().toLowerCase().replace(/\s+/g," ");
+ return s.state==="Nevada"&&s.place!=="Still looking"&&/^89[01]\d{2}(?:-\d{4})?$/.test(s.zip.trim())&&["las vegas","north las vegas","henderson","summerlin","summerlin south","enterprise","spring valley","paradise","winchester","sunrise manor","whitney","southern highlands","mountains edge","mountain's edge","anthem","green valley"].includes(city);
+}
 function render(){
+if(!consult&&typeof step==='number'&&step>=4&&!localEligible())s.local=false;
 const nv=s.state==="Nevada",llc=s.entity==="LLC",newLLC=nv&&llc&&s.formed==="Not started",county=nv&&s.area==="Unincorporated Clark County"&&s.place!=="Still looking"&&s.address.trim()!=="";
 const agent=nv&&["LLC","Corporation","Nonprofit corporation"].includes(s.entity)&&s.hasAgent==="No";
 const extra=agent&&s.agent?70:0,base=(s.reg?50:0)+(s.local?35:0),due=base+extra;
@@ -89,7 +94,7 @@ if(step===0){
  }
  if(step===4){
  h="Choose what you’d like us to handle";
- body=check("reg","Business registration · $50","One business. We’ll review your state filing details and help prepare your paperwork.")+check("local","Local licensing · $35","One city or county application. Includes checking jurisdiction, zoning and license category.")+(nv&&["LLC","Corporation","Nonprofit corporation"].includes(s.entity)?select("hasAgent","Do you already have a registered agent?",yes)+(agent?check("agent","Add a Nevada registered agent · $70/year","Optional paid service. The first year is included in today’s total only if selected.")+sub(whyAgent)+(extra?"":sub("You can serve as your own agent if eligible, or arrange another agent before filing.")):s.hasAgent==="Not sure"?note("We’ll check your agent status before suggesting any paid service."):""):"")+(filing?check("reserve","Reserve my name before filing · $25","Optional Nevada fee, paid separately. Skip this if you’re ready to file right away."):"")+note(row("Steady Hands total today",money(due),"total")+sub("Government fees are estimated separately on the review screen."))+(s.local&&s.license!=="Done"&&!s.reg?sub("You can handle the state steps yourself. We’ll check that prerequisites are in place before submitting the local application."):"");
+ body=check("reg","Business registration · $50","One business. We’ll review your state filing details and help prepare your paperwork.")+(localEligible()?check("local","Local licensing · $35","One city or county application in the greater Las Vegas Valley. Includes checking jurisdiction, zoning and license category.") : note("<b>Local licensing · $35 — unavailable for this address</b>In-person assistance is limited to Las Vegas, North Las Vegas, Henderson, Summerlin and nearby Las Vegas Valley communities. Enter an eligible physical address or request a consultation."))+(nv&&["LLC","Corporation","Nonprofit corporation"].includes(s.entity)?select("hasAgent","Do you already have a registered agent?",yes)+(agent?check("agent","Add a Nevada registered agent · $70/year","Optional paid service. The first year is included in today’s total only if selected.")+sub(whyAgent)+(extra?"":sub("You can serve as your own agent if eligible, or arrange another agent before filing.")):s.hasAgent==="Not sure"?note("We’ll check your agent status before suggesting any paid service."):""):"")+(filing?check("reserve","Reserve my name before filing · $25","Optional Nevada fee, paid separately. Skip this if you’re ready to file right away."):"")+note(row("Steady Hands total today",money(due),"total")+sub("Government fees are estimated separately on the review screen."))+(s.local&&s.license!=="Done"&&!s.reg?sub("You can handle the state steps yourself. We’ll check that prerequisites are in place before submitting the local application."):"");
  }
  if(step===5){
  h="How can we reach you?";
@@ -169,6 +174,7 @@ function receipt(data){
  details("Payment receipt",row("Order reference",esc(data.id))+row("Paid through Square",money(data.amount/100))+sub("This receipt excludes government charges.")));
 }
 function validate(){
+ if(!consult&&s.local&&!localEligible())return [2,"Local licensing is limited to eligible Las Vegas Valley addresses. Please check your location."];
  if(!s.reg&&!s.local)return [4,"Choose at least one service."];
  if(!consult){
   if(!s.biz.trim()||!s.activity.trim())return [1,"Add a business name and a short description."];
@@ -235,6 +241,7 @@ async function handle(n){
   if(issue){step=issue[0];render();error(issue[1]);return}
  }
  if(n==="pay"||n==="send"){
+ if(n==="pay"&&s.local&&!localEligible())return error("Local licensing is unavailable for this address.");
   if(n==="pay"&&!s.agree)return error("Please review the order and check the box before continuing.");
   const data=await request(n,{id:nonce,answers:fields(),amount:consult?0:quoted});
   if(n==="send"){s={state:"",entity:""};step="sent";render();return}
