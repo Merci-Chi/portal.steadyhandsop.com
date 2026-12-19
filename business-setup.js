@@ -102,7 +102,7 @@ function queueLookup(){
    panel.innerHTML=addressResults.map((r,i)=>'<button type="button" data-address-choice="'+i+'">'+esc(r.label)+'</button>').join("")+(addressResults.length?'<small class="maps-attribution" translate="no">Google Maps</small>':"");
    panel.hidden=!addressResults.length;
    if(help)help.textContent=addressResults.length?"Select your address or keep typing.":"No suggestions found. You can enter the details manually.";
-  }catch{if(serial===lookupSequence&&help)help.textContent="Address lookup is unavailable. Enter the details manually."}
+  }catch(err){if(serial===lookupSequence&&help)help.textContent=lookupErrorMessage(err,"Address lookup is unavailable. Enter the details manually.");}
  },400);
 }
 async function chooseAddress(i){
@@ -120,7 +120,7 @@ async function chooseAddress(i){
   if(before!==s.state){s.agent=false;s.hasAgent="Not sure";s.reserve=false}
   nonce=crypto.randomUUID();lookupSession=crypto.randomUUID();render();
   const status=view.querySelector("#address-help");if(status)status.textContent="Address filled. Confirm these details and add your unit or suite if needed.";
- }catch{if(serial===lookupSequence&&help)help.textContent="Couldn’t fill this address. Please enter the details manually."}
+ }catch(err){if(serial===lookupSequence&&help)help.textContent=lookupErrorMessage(err,"Couldn’t fill this address. Please enter the details manually.");}
 }
 function localEligible(){
  const city=s.city.trim().toLowerCase().replace(/\s+/g," ");
@@ -253,6 +253,12 @@ function checkAccount(session){
 supabase.auth.onAuthStateChange((event,session)=>{
  if(event==='SIGNED_OUT'||event==='SIGNED_IN')checkAccount(session);
 });
+function lookupErrorMessage(err,fallback){
+ const code=err?.lookupCode;
+ if(code==="LOOKUP_RATE_LIMIT"||code==="MAPS_QUOTA_EXCEEDED")return "Address lookup is busy. Try again in a minute or enter your details manually. ("+code+")";
+ if(code==="MAPS_NETWORK_ERROR")return "Address lookup couldn't connect. Please try again or enter the details manually. ("+code+")";
+ return typeof code==="string"&&/^[A-Z0-9_]{1,80}$/.test(code)?fallback+" ("+code+")":fallback;
+}
 async function request(action,params={}){
  const {data:{session}}=await supabase.auth.getSession();
  if(!session||!checkAccount(session))throw Error('session');
@@ -260,7 +266,17 @@ async function request(action,params={}){
   headers:{Authorization:'Bearer '+session.access_token},
   body:{action,...params}
  });
- if(error||!data?.ok)throw Error('request');
+ if(error||!data?.ok){
+  if(action==="address-suggest"||action==="address-details"){
+   let detail=data?.lookupCode;
+   const status=error?.context?.status;
+   if(!detail&&typeof error?.context?.json==="function"){try{detail=(await error.context.json())?.lookupCode}catch{}}
+   const err=new Error("address lookup");
+   err.lookupCode=typeof detail==="string"&&/^[A-Z0-9_]{1,80}$/.test(detail)?detail:Number.isInteger(status)?"LOOKUP_HTTP_"+status:"LOOKUP_CONNECTION";
+   throw err;
+  }
+  throw Error('request');
+ }
  return data;
 }
 function square(url){
