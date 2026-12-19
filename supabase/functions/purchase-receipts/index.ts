@@ -86,11 +86,63 @@ async function processPayment(id:string){
  const test=env("RECEIPT_MODE")!=="live"||env("RECEIPT_ENV")==="sandbox";
  const payload={from:"Kiara Williams | Steady Hands <"+sender+">",reply_to:sender,to:[test?sender:email],...compose(p,names,match.kind)};
  if(test)payload.subject="[TEST] "+payload.subject;
- const res=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+required("RESEND_API_KEY"),"Content-Type":"application/json","Idempotency-Key":"steady-receipt/"+id},body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
- if(!res.ok)throw Error("mail_"+res.status);
- const result=await res.json();
- if(!result.id)throw Error("mail_response");
- await job("accepted",id,result.id);
+ await mailbox(id,payload);
+}
+const decode=(v:string)=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
+const encode=(v:Uint8Array)=>btoa(String.fromCharCode(...v));
+async function mailbox(id:string,payload:{to:string[],subject:string,html:string,text:string}){
+ const project=required("RECEIPT_MAIL_PROJECT_ID");
+ if(!/^[a-zA-Z0-9_-]+$/.test(project))throw Error("configuration");
+ const headers:Record<string,string>={apikey:auth};
+ if(!auth.startsWith("sb_secret_"))headers.Authorization="Bearer "+auth;
+ const endpoint=url+"/rest/v1/portal_email_connections?project_id=eq."+project+"&email=ilike."+encodeURIComponent(sender);
+ const rows=await fetch(endpoint+"&select=project_id,email,provider,encrypted_credentials&limit=2",{headers,signal:AbortSignal.timeout(5000)});
+ if(!rows.ok)throw Error("database");
+ const list=await rows.json(), c=list[0];
+ if(list.length!==1||c.project_id!==project||c.email.toLowerCase()!==sender)return job("review",id,"check_mailbox");
+ const google=c.provider==="google";
+ if(!google&&c.provider!=="microsoft")return job("review",id,"custom_relay_required");
+ const key=await crypto.subtle.importKey("raw",decode(required("EMAIL_CONNECTION_KEY")),"AES-GCM",false,["decrypt","encrypt"]);
+ const additionalData=enc.encode(project+":"+c.provider);
+ const [nonce,cipher]=c.encrypted_credentials.split(".");
+ const tokens=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:decode(nonce),additionalData},key,decode(cipher))));
+ if(!tokens.refresh_token)return job("review",id,"mail_reconnect");
+ const prefix=google?"EMAIL_GOOGLE_":"EMAIL_MICROSOFT_";
+ const refresh=await fetch(google?"https://oauth2.googleapis.com/token":"https://login.microsoftonline.com/common/oauth2/v2.0/token",{
+  method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),body:new URLSearchParams({grant_type:"refresh_token",refresh_token:tokens.refresh_token,client_id:required(prefix+"CLIENT_ID"),client_secret:required(prefix+"CLIENT_SECRET")})});
+ if(refresh.status===400||refresh.status===401)return job("review",id,"mail_reconnect");
+ if(!refresh.ok)throw Error("mail_"+refresh.status);
+ const t=await refresh.json();
+ if(!t.access_token)throw Error("mail_response");
+ const bearer={Authorization:"Bearer "+t.access_token};
+ const profile=await fetch(google?"https://openidconnect.googleapis.com/v1/userinfo":"https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName",{headers:bearer,signal:AbortSignal.timeout(6000)});
+ if(!profile.ok)throw Error("mail_"+profile.status);
+ const who=await profile.json();
+ if(String(google?who.email:who.mail||who.userPrincipalName).toLowerCase()!==sender||(google&&who.email_verified!==true))return job("review",id,"sender_mismatch");
+ if(t.refresh_token&&t.refresh_token!==tokens.refresh_token){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const updated={...tokens,access_token:t.access_token,refresh_token:t.refresh_token,expires_at:Date.now()+Number(t.expires_in||3600)*1000};
+  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData},key,enc.encode(JSON.stringify(updated)));
+  const saved=await job("rotate",project,JSON.stringify({provider:c.provider,previous:c.encrypted_credentials,current:encode(iv)+"."+encode(new Uint8Array(data))}));
+  if(!saved?.ok)throw Error("database");
+ }
+ const address=payload.to[0];
+ if(!/^[A-Za-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(address))return job("review",id,"check_address");
+ const boundary="sh_"+crypto.randomUUID(), lines=(v:string)=>encode(enc.encode(v)).match(/.{1,76}/g)?.join("\r\n");
+ const mime=["From: Kiara Williams | Steady Hands <"+sender+">","To: "+address,"Reply-To: "+sender,
+ "Subject: =?UTF-8?B?"+encode(enc.encode(payload.subject))+"?=","Date: "+new Date().toUTCString(),"MIME-Version: 1.0",
+ 'Content-Type: multipart/alternative; boundary="'+boundary+'"',"",
+ ...(["text","html"] as const).flatMap(k=>["--"+boundary,"Content-Type: text/"+(k==="text"?"plain":"html")+"; charset=UTF-8","Content-Transfer-Encoding: base64","",lines(payload[k])]),"--"+boundary+"--",""].join("\r\n");
+ const raw=encode(enc.encode(mime));
+ // Persist the send boundary before contacting a provider without idempotency keys.
+ if(!(await job("dispatch",id))?.ok)return;
+ try{
+  const res=await fetch(google?"https://gmail.googleapis.com/gmail/v1/users/me/messages/send":"https://graph.microsoft.com/v1.0/me/sendMail",{
+   method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),headers:{...bearer,"Content-Type":google?"application/json":"text/plain"},
+   body:google?JSON.stringify({raw:raw.replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}):raw});
+  if(!res.ok)return await job("review",id,"mail_"+res.status);
+  await job("accepted",id,google?(await res.json()).id:res.headers.get("request-id")||"microsoft");
+ }catch{await job("review",id,"check_sent_folder")}
 }
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return new Response(null,{status:405});

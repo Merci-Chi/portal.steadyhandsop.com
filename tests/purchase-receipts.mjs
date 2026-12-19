@@ -2,20 +2,35 @@ import {stripTypeScriptTypes} from 'node:module';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const src=readFileSync(new URL('../supabase/functions/purchase-receipts/index.ts',import.meta.url),'utf8');
-const vars={RECEIPT_START_UTC:'2026-12-01T00:00:00Z',SUPABASE_URL:'https://test.example',SUPABASE_SERVICE_ROLE_KEY:'mock',RECEIPT_SIGNATURE_KEY:'mock',RECEIPT_WORKER_KEY:'worker',RECEIPT_MERCHANT_ID:'me',RECEIPT_LOCATION_ID:'loc',RECEIPT_SQUARE_TOKEN:'mock',RESEND_API_KEY:'mock'};
+const vars={RECEIPT_START_UTC:'2026-12-01T00:00:00Z',SUPABASE_URL:'https://test.example',SUPABASE_SERVICE_ROLE_KEY:'mock',RECEIPT_SIGNATURE_KEY:'mock',RECEIPT_WORKER_KEY:'worker',RECEIPT_MERCHANT_ID:'me',RECEIPT_LOCATION_ID:'loc',RECEIPT_SQUARE_TOKEN:'mock',RECEIPT_MAIL_PROJECT_ID:'sh',EMAIL_CONNECTION_KEY:Buffer.alloc(32).toString('base64'),EMAIL_GOOGLE_CLIENT_ID:'mock',EMAIL_GOOGLE_CLIENT_SECRET:'mock',EMAIL_MICROSOFT_CLIENT_ID:'mock',EMAIL_MICROSOFT_CLIENT_SECRET:'mock'};
 let serve,queue=new Set(),sent=[],seen=new Set(),review=[],retry=[],payments={},match={};
+let provider='google',account='kiara@steadyhandsop.com',timeout=false;
+const keyMock=await crypto.subtle.importKey('raw',new Uint8Array(32),'AES-GCM',false,['encrypt']);
 const mock=async(url,opt)=>{
  if(url.includes('/rpc/')){
  const {op,pid}=JSON.parse(opt.body);
  if(op==='queue'&&!seen.has(pid)){queue.add(pid);seen.add(pid)}
  if(op==='claim'){let id=[...queue][0];queue.delete(id);return Response.json(id?{payment_id:id}:null)}
+ if(op==='dispatch'||op==='rotate')return Response.json({ok:true});
  if(op==='lookup')return Response.json(match);
  if(op==='review')review.push(pid);
  if(op==='retry')retry.push(pid);
  return Response.json({});
  }
  if(url.includes('/v2/payments/'))return Response.json({payment:payments[url.split('/').pop()]});
- if(url.includes('resend.com/')){sent.push(JSON.parse(opt.body));return Response.json({id:'mock_id'})}
+ if(url.includes('portal_email_connections')){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:Buffer.from('sh:'+provider)},keyMock,Buffer.from('{"refresh_token":"mock"}'));
+ return Response.json([{project_id:'sh',provider,email:'kiara@steadyhandsop.com',encrypted_credentials:Buffer.from(iv).toString('base64')+'.'+Buffer.from(ct).toString('base64')}]);
+ }
+ if(url.endsWith('/token'))return Response.json({access_token:'token',refresh_token:'rotated'});
+ if(url.includes('userinfo')||url.includes('me?$select'))return Response.json({email:account,email_verified:true,mail:account});
+ if(url.endsWith('/send')||url.endsWith('/sendMail')){
+ if(timeout)throw Error('timeout');
+ const mime=Buffer.from(provider==='google'?JSON.parse(opt.body).raw:opt.body,'base64').toString();
+ sent.push({to:[mime.match(/To: (.*)/)[1]],text:Buffer.from(mime.split('base64\r\n\r\n')[1].split('--sh_')[0],'base64').toString()});
+ return provider==='google'?Response.json({id:'mock_id'}):new Response(null,{status:202});
+ }
  throw Error('unexpected request')
 };
 const {guidance,compose}=new Function('Deno','fetch',stripTypeScriptTypes(src)+';return {guidance,compose}')({serve:f=>serve=f,env:{get:k=>vars[k]}},mock);
@@ -42,4 +57,8 @@ assert.equal(sent[1].to[0],'purchaser@example.com');assert.match(sent[1].text,/F
 assert.match(guidance(['Website Development','Hosting','Print flyers'],'').join(' '),/proof/);
 assert.match(guidance(['Documents Bundle'],'digital')[0],/My Templates/);
 assert.ok(!compose(payments.one,['<img src=x>'],'').html.includes('<img src=x>'));
+provider='microsoft';await event('seven');await work();assert.equal(sent.length,3);
+account='other@example.org';await event('eight');await work();assert.ok(review.includes('eight'));
+account='kiara@steadyhandsop.com';timeout=true;await event('nine');await work();assert.ok(review.includes('nine'));assert.deepEqual(retry,[]);
+provider='custom';await event('ten');await work();assert.ok(review.includes('ten'));assert.equal(sent.length,3);
 console.log('Receipt checks passed. All HTTP calls mocked.');

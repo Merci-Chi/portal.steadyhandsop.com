@@ -2,11 +2,11 @@
 
 Deploy only in glonbvrcudwuzjundrii. This optional integration runs separately from existing checkout and fulfillment handlers. No browser changes. Each new completed USD Square payment at the configured merchant and location is eligible, including recurring payments, in-person purchases and separate add-ons. Use a dedicated location if any unrelated payments use this seller. Split tenders may generate multiple confirmations. No automatic refund or zero-dollar notices. Check Square's existing email receipt settings to avoid sending two different receipts.
 
-1. Verify steadyhandsop.com for sending at Resend. Keep existing mailbox MX records intact. Create a sending-only key scoped to the domain. Replies go to kiara@steadyhandsop.com. Resend handles outgoing mail and will see receipt data. Review that choice and the estimated timelines in guidance() before enabling.
-2. Run supabase/receipt-setup.sql once in the portal SQL editor. Requires Vault, pg_cron and pg_net. Copy the returned value privately into Edge secret RECEIPT_WORKER_KEY. Keep the SQL results private. No new public tables. The scheduled job wakes the worker approximately once per minute when needed.
+1. In Steady Hands Admin → Merchant Integrations → Email Integrations, open kiara@steadyhandsop.com under the Steady Hands business. Copy its Project ID, not the Supabase project reference. Keep the existing Google Workspace or Microsoft connection and its server secrets. The worker verifies the account identity on each send. Multiple matches or a custom SMTP connection stop for review. The custom relay's send API has not been verified. Do not reveal mailbox tokens. No Resend account required.
+2. Run the latest supabase/receipt-setup.sql even if you previously installed the Resend version in the portal SQL editor. Requires Vault, pg_cron and pg_net. Copy the returned value privately into Edge secret RECEIPT_WORKER_KEY. Keep the SQL results private. No new public tables. The scheduled job wakes the worker approximately once per minute when needed.
 3. Create a separate Square webhook subscription on the Steady Hands app for payment.created and payment.updated at exactly https://glonbvrcudwuzjundrii.supabase.co/functions/v1/purchase-receipts with no trailing slash. Leave existing payment webhooks in place. Use the subscription's own signature key. Match test/production environments.
 4. In Supabase Edge Function secrets, configure:
-   - RESEND_API_KEY
+   - RECEIPT_MAIL_PROJECT_ID from step 1. Keep the existing EMAIL_CONNECTION_KEY and EMAIL_GOOGLE_CLIENT_ID / EMAIL_GOOGLE_CLIENT_SECRET or EMAIL_MICROSOFT_CLIENT_ID / EMAIL_MICROSOFT_CLIENT_SECRET unchanged.
    - RECEIPT_SIGNATURE_KEY
    - RECEIPT_MERCHANT_ID (Steady Hands seller)
    - RECEIPT_LOCATION_ID (Steady Hands only)
@@ -26,7 +26,7 @@ select payment_id, state, attempts, reason, provider_id, accepted_at
 from sh_receipts.jobs order by queued_at desc limit 50;
 ```
 
-Accepted means Resend took the message. Check delivery/bounces in Resend. Review missing_email manually using the payment reference and verified contact information. Never guess an address. Inspect retry_limit in Square and Resend before any manual resend. Unverified payments, refunded payments and mismatches are withheld. The ledger and provider idempotency key reduce duplicates. The retry window is shorter than 24 hours. If no rows appear, check the Square event log, merchant, location, start date and function logs. To pause delivery, run select cron.unschedule('sh-receipt-worker'); and disable only this webhook. Do not delete the ledger.
+Accepted means the connected mail provider accepted the request. Check delivery and bounces in the mailbox. Review missing_email manually using the payment reference and verified contact information. Never guess an address. Inspect retry_limit in Square and Sent mail before any manual resend. Unverified payments, refunded payments and mismatches are withheld. The ledger reserves a single send per payment. Failures before sending can retry for up to 20 hours. Check the Sent folder before manually handling any ambiguous delivery. If no rows appear, check the Square event log, merchant, location, start date and function logs. To pause delivery, run select cron.unschedule('sh-receipt-worker'); and disable only this webhook. Do not delete the ledger.
 
 Recipient order is Square payment email, matching setup or resource account email, then optional Square customer email. Setup and resource lookups depend on existing portal schema. Generic Square descriptions may produce general instructions. No identity documents or form answers are included. Estimated timelines are initial responses, not completion guarantees.
 

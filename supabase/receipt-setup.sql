@@ -15,6 +15,8 @@ begin
  if op='queue' then
   insert into sh_receipts.jobs(payment_id) values(pid) on conflict do nothing;
  elsif op='claim' then
+  update sh_receipts.jobs set state='review',reason='check_sent_folder',next_try=null
+   where state='sending' and next_try<=now();
   update sh_receipts.jobs set state='review',reason='retry_limit',next_try=null
    where state in ('pending','working') and next_try<=now() and (attempts>=8 or queued_at<now()-interval '20 hours');
   update sh_receipts.jobs set state='working',attempts=attempts+1,next_try=now()+interval '3 minutes'
@@ -42,12 +44,22 @@ begin
    end if;
   end if;
   return '{}'::jsonb;
+ elsif op='rotate' then
+  a:=detail::jsonb;
+  update public.portal_email_connections set encrypted_credentials=a->>'current'
+   where project_id::text=pid and lower(email)='kiara@steadyhandsop.com'
+    and provider=a->>'provider' and encrypted_credentials=a->>'previous';
+  return jsonb_build_object('ok',found);
+ elsif op='dispatch' then
+  update sh_receipts.jobs set state='sending',next_try=now()+interval '3 minutes'
+   where payment_id=pid and state='working' and next_try>now();
+  return jsonb_build_object('ok',found);
  elsif op='accepted' then
-  update sh_receipts.jobs set state='accepted',provider_id=detail,accepted_at=now(),next_try=null,reason=null where payment_id=pid and state='working';
+  update sh_receipts.jobs set state='accepted',provider_id=detail,accepted_at=now(),next_try=null,reason=null where payment_id=pid and state='sending';
  elsif op in ('review','retry','ignored') then
   update sh_receipts.jobs set state=case when op='retry' then 'pending' else op end,reason=detail,
    next_try=case when op='retry' then now()+make_interval(mins=>least(120,2^attempts::int)::int) end
-   where payment_id=pid and state='working';
+   where payment_id=pid and (state='working' or (state='sending' and op='review'));
  else raise exception 'Invalid receipt operation';
  end if;
  return '{}'::jsonb;
