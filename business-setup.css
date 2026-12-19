@@ -80,3 +80,9 @@ body{margin:0;background:#edf4fc}
 #setup .navrail button{min-width:0}
 #setup .bottom{flex-wrap:wrap}
 @media(max-width:400px){#setup .navrail{display:grid;grid-template-columns:repeat(3,1fr)}#setup .navrail button{min-height:34px}}
+
+#setup .required-mark{color:#b42318}
+#setup .address-results{border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:var(--paper)}
+#setup .address-results[hidden]{display:none}
+#setup .address-results button{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;justify-content:flex-start;text-align:left;color:var(--ink);font-weight:500;white-space:normal}
+#setup .maps-attribution{align-self:flex-end;color:var(--sub);padding:7px 12px;font-weight:600}
