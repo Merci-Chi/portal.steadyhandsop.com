@@ -20,7 +20,7 @@ const fieldTitle=(k,title)=>title+(requiredField(k)?' <span aria-label="required
 const input=(k,title,placeholder="",type="text")=>'<label class="field">'+fieldTitle(k,title)+'<input autocomplete="off" maxlength="600" spellcheck="false" data-key="'+k+'" type="'+type+'" value="'+esc(s[k])+'" placeholder="'+esc(placeholder)+'"></label>';
 const area=(k,title,placeholder="")=>'<label class="field">'+fieldTitle(k,title)+'<textarea rows="2" maxlength="1200" spellcheck="false" autocomplete="off" data-key="'+k+'" placeholder="'+esc(placeholder)+'">'+esc(s[k])+'</textarea></label>';
 const select=(k,title,choices)=>'<label class="field">'+fieldTitle(k,title)+'<select class="interactive" data-key="'+k+'">'+choices.map(v=>'<option '+(s[k]===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select></label>';
-const check=(k,title,hint="")=>'<label class="opt interactive"><input class="interactive" type="checkbox" data-key="'+k+'" '+(s[k]?"checked":"")+'><span>'+title+(hint?'<small>'+hint+'</small>':"")+'</span></label>';
+const check=(k,title,hint="")=>'<label class="opt interactive"><input class="interactive" type="checkbox" data-key="'+k+'" '+(s[k]?"checked":"")+'><span>'+fieldTitle(k,title)+(hint?'<small>'+hint+'</small>':"")+'</span></label>';
 const note=body=>'<div class="note stack tight">'+body+'</div>',grid=(a,b)=>'<div class="grid">'+a+b+'</div>',details=(title,body)=>'<details><summary class="interactive">'+title+'</summary><div class="stack">'+body+'</div></details>';
 const row=(a,b,c="")=>'<div class="row '+c+'"><span>'+a+'</span><span>'+b+'</span></div>', line='<div class="line"></div>',money=n=>"$"+n;
 const sub=t=>'<p class="small">'+t+'</p>',title=t=>'<h2>'+t+'</h2>',head=(a,b)=>'<div class="stack tight">'+title(a)+sub(b)+'</div>';
