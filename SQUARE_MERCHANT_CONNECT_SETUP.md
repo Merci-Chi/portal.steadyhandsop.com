@@ -39,7 +39,7 @@ Project: glonbvrcudwuzjundrii (not the Vacation Destinations reservation project
    ```sh
    supabase functions deploy square-merchant-connect --project-ref glonbvrcudwuzjundrii --no-verify-jwt
    ```
-5. Existing sellers: Portal > Integrations > Square > Manage connection > Authorize checkout payments. Sign into the same merchant and approve all five permissions. Do not disconnect first. Check the connection for verified grants. New sellers approve all five permissions when first connecting.
+5. Existing sellers: Portal > Integrations > Square > Manage connection > Authorize additional permissions (or Reconnect Square if expired). Sign into the same merchant and approve all five permissions. Do not disconnect first. Check the connection for verified grants. New sellers approve all five permissions when first connecting.
 6. Verify an unrelated portal user cannot manage the project; a different merchant, declined consent, missing scope, expired/replayed state or concurrent connection change cannot overwrite the stored connection.
 
 ## Security and limitations
@@ -50,3 +50,9 @@ References:
 - https://developer.squareup.com/docs/oauth-api/overview
 - https://developer.squareup.com/reference/square/checkout-api/create-payment-link
 - https://developer.squareup.com/reference/square/oauth-api/retrieve-token-status
+
+## Reconnecting or retrying
+
+Every newly accepted authorization replaces the previous pending OAuth state for that business profile. Old authorization pages will no longer work. A canceled or expired attempt can be retried immediately; reauthorization keeps the existing connection until all permissions are verified and the new credentials are saved. The callback returns only a fixed non-sensitive reason code; logs never contain OAuth codes or tokens. A pinned merchant mismatch must be corrected by verifying the assigned merchant with the account owner, not by bypassing the pin.
+
+If an older deployment is blocking Vacation Destinations FL, first inspect the website profile by exact ID and verify the selected profile. Clear only its pending OAuth state (not its connection, orders, consent records, or tokens). The updated deployment does this automatically when the seller starts a new authorization. Keep the Square app's registered redirect URL and secrets unchanged. The merchant must personally sign in and approve the new permissions.

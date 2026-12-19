@@ -1,5 +1,5 @@
 import {emailIntegrationsMarkup} from './email-connect.js?v=3';
-import {squareIntegrationMarkup} from './square-connect.js?v=20261218-review1';
+import {squareIntegrationMarkup} from './square-connect.js?v=20261219-square-reconnect';
 import {reconcileProjectCheckout} from './square-checkout.js?v=20261219-project-progress';
 import {getSitePreviews} from './site-preview-catalog.js?v=20261208-wrapper';
 // Client-owned website projects. Requires sql/website-projects.sql to be applied first.
