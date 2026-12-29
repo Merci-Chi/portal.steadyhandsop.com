@@ -63,7 +63,10 @@ function build(){
  const cancel=css(make('button','Close'),{padding:'9px 12px',background:'#fff',color:'#142c49',border:'1px solid #bacbdd',borderRadius:'7px',cursor:'pointer',font:'inherit'});cancel.type='button';cancel.onclick=()=>dialog.close();
  submit=css(make('button','Send report'),{padding:'9px 12px',background:'#155bb0',color:'#fff',border:'1px solid #155bb0',borderRadius:'7px',cursor:'pointer',font:'inherit',fontWeight:'600'});submit.type='button';
  submit.onclick=async()=>{submit.disabled=true;select.disabled=true;output.textContent='Sending report…';try{const code=await root.SHSupport.reportIssue(select.value);output.replaceChildren(make('strong','Support code: '+code));const copy=css(make('button','Copy'),{marginLeft:'8px',padding:'4px 7px',border:'1px solid #bacbdd',background:'#fff',color:'#142c49',borderRadius:'5px',font:'inherit'});copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(code);copy.textContent='Copied'}catch{copy.textContent='Select the code to copy'}};output.append(copy,make('p','Keep this code for your records. The support team can look it up.'));}catch(e){output.textContent=e.message;submit.disabled=false;select.disabled=false}};
- controls.append(cancel,submit);dialog.append(heading,desc,label,output,controls);doc.body.append(dialog);
+ controls.append(cancel,submit);
+ const policies=css(make('a','Terms & Policies'),{display:'inline-block',marginTop:'12px',color:'#155bb0',fontSize:'12px',fontWeight:'600'});
+ policies.href='/legal-current.html';policies.target='_blank';policies.rel='noopener';
+ dialog.append(heading,desc,label,output,controls,policies);doc.body.append(dialog);
 }
 function mount(){
  if(root.top!==root||!doc.body||button)return;
