@@ -259,6 +259,7 @@ async function request(action,params={}){
   body:{action,...params}
  });
  if(error||!data?.ok){
+  if(error?.name==='FunctionsFetchError'||Number(error?.context?.status)>=500)void window.SHSupport?.reportFailure(action==='pay'||action==='verify'?'payment':'form');
   let code=data?.requestCode,status=error?.context?.status;
   if(!code&&typeof error?.context?.json==="function"){try{code=(await error.context.json())?.requestCode}catch{}}
   throw requestError(typeof code==="string"&&/^[A-Z0-9_]{1,80}$/.test(code)?code:Number.isInteger(status)?"HTTP_"+status:"CONNECTION");

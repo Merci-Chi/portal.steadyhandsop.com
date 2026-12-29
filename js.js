@@ -575,7 +575,7 @@ async function verifyDevelopment(){
 function safeSquareUrl(value){try{const u=new URL(value);return u.protocol==='https:'&& !u.username&&!u.password&&(/(^|\.)squareup\.com$/.test(u.hostname)||/(^|\.)square\.link$/.test(u.hostname))?u.href:null;}catch{return null;}}
 async function invoke(body){
   const client=await getApi();const {data,error}=await client.functions.invoke('square-subscriptions',{body});
-  if(error){let detail=error.message;try{const b=await error.context?.json();detail=b?.message||b?.error||detail;}catch{}throw new Error(detail||'Square checkout is unavailable. Contact your developer.');}
+  if(error){if(error.name==='FunctionsFetchError'||Number(error.context?.status)>=500)void window.SHSupport?.reportFailure('payment');let detail=error.message;try{const b=await error.context?.json();detail=b?.message||b?.error||detail;}catch{}throw new Error(detail||'Square checkout is unavailable. Contact your developer.');}
   if(data?.message||data?.error)throw new Error(data.message||data.error);
   return data;
 }
