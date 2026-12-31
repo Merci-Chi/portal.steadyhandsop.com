@@ -1,3 +1,4 @@
+import {googleBusinessMarkup} from './google-business-connect.js?v=20261230-gbp-v1';
 import {mountResources,unmountResources} from './business-resources.js?v=20261218-fixed-prices';
 import {supabase} from './supabase-client.js';
 import {verifyCustomerCheckout} from './square-checkout.js?v=20261016-payment-order';
@@ -11,7 +12,7 @@ let projectManager=null,pendingApprovedProject=null;
 let approvedPreviewKeys=new Set();
 const publicPreviewCodes={'SHS-GHWH26M9R7Q2':{site_title:'Greenhouse Water Heaters',preview_url:'https://steadyhandsop.com/sites/preview.html?site=greenhousewaterheaters'}};
 const normalizePreviewCode=v=>String(v||'').trim().toUpperCase();
-const sections={overview:['Home','Your Steady Hands workspace'],website:['My Website','Website and domain details'],emails:['Business Emails','Email accounts and setup'],admin:['Admin Dashboard','Your private management dashboard'],requests:['Requests','Website changes and support'],billing:['Billing & Plans','Subscriptions and payments'],integrations:['Integrations','Connect services to your websites'],referrals:['Referrals & Rewards','Referral information'],resources:['Business Resources','Business documents and digital templates'],support:['Help & Support','Contact Steady Hands'],settings:['Settings','Manage your profile']};
+const sections={overview:['Home','Your Steady Hands workspace'],website:['My Website','Website and domain details'],emails:['Business Emails','Email accounts and setup'],admin:['Admin Dashboard','Your private management dashboard'],requests:['Requests','Website changes and support'],billing:['Billing & Plans','Subscriptions and payments'],integrations:['Integrations','Connect business services'],referrals:['Referrals & Rewards','Referral information'],resources:['Business Resources','Business documents and digital templates'],support:['Help & Support','Contact Steady Hands'],settings:['Settings','Manage your profile']};
 function currentPage(){const page=location.hash.slice(1),params=new URLSearchParams(location.search);return sections[page]?page:((params.has('resource_order')||params.has('resource_cart')||params.has('resource_view'))?'resources':'overview')}
 let shouldAnimateOverviewLoad=currentPage()==='overview';
 let loadSequenceTimers=[];
@@ -92,7 +93,7 @@ function pageContent(p){
  if(p==='overview')return homeDashboard();
  if(p==='resources')return '<div id="business-resources-root"></div>';
  if(p==='website')return pageHeader('My Websites','Your website projects, in one place.')+'<section class="home-section"><div class="home-section-title home-title-actions"><h2>Your Websites</h2><button class="primary" data-project-add>+ Add New Website</button></div>'+websiteProjectsMarkup()+'</section>';
- if(p==='integrations')return pageHeader(title,'Connect and manage third-party services for your websites.')+integrationsMarkup();
+ if(p==='integrations')return pageHeader(title,'Connect and manage third-party services for your business.')+googleBusinessMarkup()+integrationsMarkup();
  if(p==='requests')return pageHeader(title,'Track your requests and stay up to date.')+
  '<section class="request-page-modern"><button type="button" id="open-request-wizard" class="request-new-modern"><span class="request-new-icon"><i data-lucide="plus"></i></span><span class="request-new-copy"><strong>Create a new request</strong><small>Website changes, business email, billing and support</small></span><span class="request-new-arrow"><i data-lucide="arrow-up-right"></i></span></button>'+
  '<section class="panel request-history-panel request-history-modern"><div class="request-panel-heading"><div><span class="request-section-kicker">REQUEST CENTER</span><h3>Your requests</h3><p>Everything you have submitted, all in one place.</p></div><span class="request-history-count">'+requests.length+' '+(requests.length===1?'request':'requests')+'</span></div>'+
